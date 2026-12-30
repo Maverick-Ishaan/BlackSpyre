@@ -45,6 +45,27 @@
         "title": "AdapterStatusDTO",
         "type": "object"
       },
+      "AddWatchedDirectoryRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "directory": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Directory",
+            "type": "string"
+          }
+        },
+        "required": [
+          "directory"
+        ],
+        "title": "AddWatchedDirectoryRequest",
+        "type": "object"
+      },
       "AnalystNoteDTO": {
         "properties": {
           "author": {
@@ -1116,6 +1137,76 @@
           "recent_interactions"
         ],
         "title": "DeceptionSummaryDTO",
+        "type": "object"
+      },
+      "DiagnosticItemDTO": {
+        "properties": {
+          "check_id": {
+            "title": "Check Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "remediation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remediation"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "check_id",
+          "label",
+          "status",
+          "summary"
+        ],
+        "title": "DiagnosticItemDTO",
+        "type": "object"
+      },
+      "DiagnosticsResponseDTO": {
+        "properties": {
+          "checked_utc": {
+            "title": "Checked Utc",
+            "type": "string"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticItemDTO"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "overall_status": {
+            "title": "Overall Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "overall_status",
+          "headline",
+          "checked_utc",
+          "items"
+        ],
+        "title": "DiagnosticsResponseDTO",
         "type": "object"
       },
       "DispositionRecordDTO": {
@@ -2752,6 +2843,208 @@
         "title": "PolicyEvaluationDTO",
         "type": "object"
       },
+      "ProtectionCapabilityDTO": {
+        "properties": {
+          "capability_id": {
+            "title": "Capability Id",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capability_id",
+          "label",
+          "status",
+          "description"
+        ],
+        "title": "ProtectionCapabilityDTO",
+        "type": "object"
+      },
+      "ProtectionLevelDTO": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "level_id": {
+            "title": "Level Id",
+            "type": "string"
+          },
+          "status_note": {
+            "title": "Status Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level_id",
+          "label",
+          "active",
+          "available",
+          "status_note"
+        ],
+        "title": "ProtectionLevelDTO",
+        "type": "object"
+      },
+      "ProtectionSummaryDTO": {
+        "properties": {
+          "action_summary": {
+            "title": "Action Summary",
+            "type": "string"
+          },
+          "as_of_utc": {
+            "title": "As Of Utc",
+            "type": "string"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/ProtectionCapabilityDTO"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "first_run": {
+            "title": "First Run",
+            "type": "boolean"
+          },
+          "future_levels": {
+            "items": {
+              "$ref": "#/components/schemas/ProtectionLevelDTO"
+            },
+            "title": "Future Levels",
+            "type": "array"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "notifications": {
+            "items": {
+              "$ref": "#/components/schemas/UserNotificationDTO"
+            },
+            "title": "Notifications",
+            "type": "array"
+          },
+          "protection_mode": {
+            "default": "MONITORING",
+            "title": "Protection Mode",
+            "type": "string"
+          },
+          "recent_activity": {
+            "items": {
+              "$ref": "#/components/schemas/SimpleActivityDTO"
+            },
+            "title": "Recent Activity",
+            "type": "array"
+          },
+          "response_mode": {
+            "default": "SIMULATE_ONLY",
+            "title": "Response Mode",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "subheadline": {
+            "title": "Subheadline",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "sysmon_available": {
+            "title": "Sysmon Available",
+            "type": "boolean"
+          },
+          "system_health": {
+            "items": {
+              "$ref": "#/components/schemas/SystemHealthItemDTO"
+            },
+            "title": "System Health",
+            "type": "array"
+          },
+          "today": {
+            "$ref": "#/components/schemas/ProtectionTodayDTO"
+          },
+          "visibility_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visibility Note"
+          }
+        },
+        "required": [
+          "state",
+          "symbol",
+          "headline",
+          "subheadline",
+          "action_summary",
+          "sysmon_available",
+          "first_run",
+          "as_of_utc",
+          "capabilities",
+          "today",
+          "recent_activity",
+          "system_health",
+          "future_levels",
+          "notifications"
+        ],
+        "title": "ProtectionSummaryDTO",
+        "type": "object"
+      },
+      "ProtectionTodayDTO": {
+        "properties": {
+          "actions_required": {
+            "title": "Actions Required",
+            "type": "integer"
+          },
+          "activities_checked": {
+            "title": "Activities Checked",
+            "type": "integer"
+          },
+          "serious_threats": {
+            "title": "Serious Threats",
+            "type": "integer"
+          },
+          "unusual_activities": {
+            "title": "Unusual Activities",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "activities_checked",
+          "unusual_activities",
+          "serious_threats",
+          "actions_required"
+        ],
+        "title": "ProtectionTodayDTO",
+        "type": "object"
+      },
       "ProvenanceDTO": {
         "properties": {
           "channel": {
@@ -2789,6 +3082,22 @@
           "source_record_id"
         ],
         "title": "ProvenanceDTO",
+        "type": "object"
+      },
+      "RemoveWatchedDirectoryRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Directory",
+            "type": "string"
+          }
+        },
+        "required": [
+          "directory"
+        ],
+        "title": "RemoveWatchedDirectoryRequest",
         "type": "object"
       },
       "ReplayRunRequest": {
@@ -3676,6 +3985,74 @@
         "title": "SessionResponse",
         "type": "object"
       },
+      "SimpleActivityDTO": {
+        "properties": {
+          "activity_id": {
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "origin_mode": {
+            "title": "Origin Mode",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_kind": {
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "technical_details_available": {
+            "default": true,
+            "title": "Technical Details Available",
+            "type": "boolean"
+          },
+          "user_action": {
+            "title": "User Action",
+            "type": "string"
+          },
+          "user_impact": {
+            "title": "User Impact",
+            "type": "string"
+          },
+          "user_severity": {
+            "title": "User Severity",
+            "type": "string"
+          },
+          "user_severity_label": {
+            "title": "User Severity Label",
+            "type": "string"
+          },
+          "user_summary": {
+            "title": "User Summary",
+            "type": "string"
+          },
+          "when_utc": {
+            "title": "When Utc",
+            "type": "string"
+          },
+          "why_noticed": {
+            "title": "Why Noticed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "activity_id",
+          "source_kind",
+          "source_id",
+          "user_summary",
+          "why_noticed",
+          "user_impact",
+          "user_action",
+          "user_severity",
+          "user_severity_label",
+          "when_utc",
+          "origin_mode"
+        ],
+        "title": "SimpleActivityDTO",
+        "type": "object"
+      },
       "SimulatedActionDTO": {
         "properties": {
           "action_type": {
@@ -3806,6 +4183,118 @@
         "title": "SimulatedActionDTO",
         "type": "object"
       },
+      "SystemHealthItemDTO": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "label",
+          "status",
+          "detail"
+        ],
+        "title": "SystemHealthItemDTO",
+        "type": "object"
+      },
+      "UserNotificationDTO": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_utc": {
+            "title": "Created Utc",
+            "type": "string"
+          },
+          "dedupe_key": {
+            "title": "Dedupe Key",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "notification_id": {
+            "title": "Notification Id",
+            "type": "string"
+          },
+          "origin_mode": {
+            "title": "Origin Mode",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notification_id",
+          "dedupe_key",
+          "level",
+          "title",
+          "body",
+          "created_utc",
+          "origin_mode"
+        ],
+        "title": "UserNotificationDTO",
+        "type": "object"
+      },
+      "UserPreferencesDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "first_run_dismissed": {
+            "default": false,
+            "title": "First Run Dismissed",
+            "type": "boolean"
+          },
+          "notifications_enabled": {
+            "default": true,
+            "title": "Notifications Enabled",
+            "type": "boolean"
+          },
+          "open_at_login": {
+            "default": false,
+            "title": "Open At Login",
+            "type": "boolean"
+          },
+          "open_minimized": {
+            "default": false,
+            "title": "Open Minimized",
+            "type": "boolean"
+          },
+          "preferred_mode": {
+            "default": "protection",
+            "enum": [
+              "protection",
+              "soc"
+            ],
+            "title": "Preferred Mode",
+            "type": "string"
+          },
+          "start_automatically": {
+            "default": false,
+            "title": "Start Automatically",
+            "type": "boolean"
+          }
+        },
+        "title": "UserPreferencesDTO",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -3860,6 +4349,32 @@
           "verification"
         ],
         "title": "VerifyExportResponseDTO",
+        "type": "object"
+      },
+      "WatchedDirectoriesDTO": {
+        "properties": {
+          "directories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Directories",
+            "type": "array"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "directories",
+          "note"
+        ],
+        "title": "WatchedDirectoriesDTO",
         "type": "object"
       }
     }
@@ -7437,6 +7952,599 @@
         "summary": "Overview",
         "tags": [
           "overview"
+        ]
+      }
+    },
+    "/api/v1/protection/diagnostics": {
+      "get": {
+        "operationId": "protection_diagnostics_api_v1_protection_diagnostics_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "bs_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bs Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticsResponseDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Protection Diagnostics",
+        "tags": [
+          "protection"
+        ]
+      }
+    },
+    "/api/v1/protection/settings": {
+      "get": {
+        "operationId": "get_protection_settings_api_v1_protection_settings_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "bs_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bs Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPreferencesDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Protection Settings",
+        "tags": [
+          "protection"
+        ]
+      },
+      "post": {
+        "operationId": "update_protection_settings_api_v1_protection_settings_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "bs_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bs Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserPreferencesDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPreferencesDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Protection Settings",
+        "tags": [
+          "protection"
+        ]
+      }
+    },
+    "/api/v1/protection/summary": {
+      "get": {
+        "operationId": "protection_summary_api_v1_protection_summary_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "bs_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bs Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectionSummaryDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Protection Summary",
+        "tags": [
+          "protection"
+        ]
+      }
+    },
+    "/api/v1/protection/watched-directories": {
+      "get": {
+        "operationId": "get_watched_directories_api_v1_protection_watched_directories_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "bs_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bs Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchedDirectoriesDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Watched Directories",
+        "tags": [
+          "protection"
+        ]
+      },
+      "post": {
+        "operationId": "add_watched_directory_api_v1_protection_watched_directories_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "bs_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bs Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddWatchedDirectoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchedDirectoriesDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Watched Directory",
+        "tags": [
+          "protection"
+        ]
+      }
+    },
+    "/api/v1/protection/watched-directories/remove": {
+      "post": {
+        "operationId": "remove_watched_directory_api_v1_protection_watched_directories_remove_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "bs_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bs Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveWatchedDirectoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchedDirectoriesDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Watched Directory",
+        "tags": [
+          "protection"
         ]
       }
     },

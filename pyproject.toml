@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "blackspyre"
-version = "0.2.0"
+version = "0.3.0"
 description = "Windows-first, local-first adaptive cyber defense platform"
 readme = "README.md"
 license = { file = "LICENSE" }

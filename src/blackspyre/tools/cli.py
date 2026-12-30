@@ -71,6 +71,7 @@ from blackspyre.tools.supervisor import (
     ensure_local_secrets,
     format_doctor_report,
     format_status_report,
+    open_desktop_app_window,
     read_component_logs,
     request_stop,
     run_doctor,
@@ -657,6 +658,19 @@ def _cmd_start(args: argparse.Namespace) -> int:
     return LocalSupervisor(opts).run()
 
 
+def _cmd_desktop(args: argparse.Namespace) -> int:
+    opts = StartOptions(
+        config_dir=args.config_dir,
+        open_browser=True,
+        verbose=bool(args.verbose),
+        max_restarts=int(args.max_restarts),
+        ui_dist=args.ui_dist,
+        rules_dirs=tuple(Path(d) for d in args.rules_dir),
+        corr_rules_dirs=tuple(Path(d) for d in args.corr_rules_dir),
+    )
+    return LocalSupervisor(opts, browser_open=open_desktop_app_window).run()
+
+
 def _cmd_stop(args: argparse.Namespace) -> int:
     return request_stop(timeout_s=float(args.timeout))
 
@@ -1210,6 +1224,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_start.add_argument("--rules-dir", action="append", default=[])
     p_start.add_argument("--corr-rules-dir", action="append", default=[])
     p_start.set_defaults(func=_cmd_start)
+
+    p_desk = sub.add_parser(
+        "desktop",
+        help="Start BlackSpyre and open the Protection Center desktop app window.",
+    )
+    p_desk.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_desk.add_argument("--verbose", action="store_true")
+    p_desk.add_argument("--max-restarts", type=int, default=0)
+    p_desk.add_argument("--ui-dist", type=Path, default=Path("ui/dist"))
+    p_desk.add_argument("--rules-dir", action="append", default=[])
+    p_desk.add_argument("--corr-rules-dir", action="append", default=[])
+    p_desk.set_defaults(func=_cmd_desktop)
 
     p_stop = sub.add_parser("stop", help="Stop supervised local BlackSpyre processes cleanly.")
     p_stop.add_argument("--timeout", type=float, default=15.0)

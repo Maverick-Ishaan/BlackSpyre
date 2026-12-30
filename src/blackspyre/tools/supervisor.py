@@ -1360,6 +1360,49 @@ def format_doctor_report(items: list[dict[str, Any]], *, as_json: bool = False) 
     return "\n".join(lines)
 
 
+def find_edge_executable() -> Path | None:
+    """Locate Microsoft Edge for chromeless unprivileged app-window desktop mode."""
+    if os.name != "nt":
+        return None
+    candidates = [
+        Path("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"),
+        Path("C:/Program Files/Microsoft/Edge/Application/msedge.exe"),
+    ]
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def open_desktop_app_window(
+    url: str,
+    *,
+    edge_path: Path | None = None,
+    popen_fn: Callable[..., subprocess.Popen[bytes]] = subprocess.Popen,
+    fallback_open: Callable[[str], bool] = webbrowser.open,
+) -> bool:
+    """Open BlackSpyre Protection Center in a chromeless unprivileged app window.
+
+    Restricts launch strictly to loopback URLs and never uses shell=True.
+    Falls back to the OS default browser when Edge app mode is unavailable.
+    """
+    if not url.startswith(("http://127.0.0.1:", "http://localhost:", "http://[::1]:")):
+        raise ValueError("Desktop app window may only open loopback BlackSpyre URLs.")
+    exe = edge_path if edge_path is not None else find_edge_executable()
+    if exe is not None and exe.is_file():
+        try:
+            popen_fn(
+                [str(exe), f"--app={url}", "--window-size=1280,820"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return True
+        except OSError:
+            pass
+    return bool(fallback_open(url))
+
+
 def read_component_logs(
     *,
     component: str = "all",

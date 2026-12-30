@@ -616,6 +616,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/protection/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Protection Diagnostics */
+        get: operations["protection_diagnostics_api_v1_protection_diagnostics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/protection/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Protection Settings */
+        get: operations["get_protection_settings_api_v1_protection_settings_get"];
+        put?: never;
+        /** Update Protection Settings */
+        post: operations["update_protection_settings_api_v1_protection_settings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/protection/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Protection Summary */
+        get: operations["protection_summary_api_v1_protection_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/protection/watched-directories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Watched Directories */
+        get: operations["get_watched_directories_api_v1_protection_watched_directories_get"];
+        put?: never;
+        /** Add Watched Directory */
+        post: operations["add_watched_directory_api_v1_protection_watched_directories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/protection/watched-directories/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Watched Directory */
+        post: operations["remove_watched_directory_api_v1_protection_watched_directories_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/replay/run": {
         parameters: {
             query?: never;
@@ -864,6 +951,16 @@ export interface components {
             remediation?: string | null;
             /** State */
             state: string;
+        };
+        /** AddWatchedDirectoryRequest */
+        AddWatchedDirectoryRequest: {
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+            /** Directory */
+            directory: string;
         };
         /** AnalystNoteDTO */
         AnalystNoteDTO: {
@@ -1240,6 +1337,30 @@ export interface components {
             suppressed_interactions: number;
             /** Total Interactions */
             total_interactions: number;
+        };
+        /** DiagnosticItemDTO */
+        DiagnosticItemDTO: {
+            /** Check Id */
+            check_id: string;
+            /** Label */
+            label: string;
+            /** Remediation */
+            remediation?: string | null;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string;
+        };
+        /** DiagnosticsResponseDTO */
+        DiagnosticsResponseDTO: {
+            /** Checked Utc */
+            checked_utc: string;
+            /** Headline */
+            headline: string;
+            /** Items */
+            items: components["schemas"]["DiagnosticItemDTO"][];
+            /** Overall Status */
+            overall_status: string;
         };
         /** DispositionRecordDTO */
         DispositionRecordDTO: {
@@ -1839,6 +1960,83 @@ export interface components {
             /** Reversibility */
             reversibility: string;
         };
+        /** ProtectionCapabilityDTO */
+        ProtectionCapabilityDTO: {
+            /** Capability Id */
+            capability_id: string;
+            /** Description */
+            description: string;
+            /** Label */
+            label: string;
+            /** Status */
+            status: string;
+        };
+        /** ProtectionLevelDTO */
+        ProtectionLevelDTO: {
+            /** Active */
+            active: boolean;
+            /** Available */
+            available: boolean;
+            /** Label */
+            label: string;
+            /** Level Id */
+            level_id: string;
+            /** Status Note */
+            status_note: string;
+        };
+        /** ProtectionSummaryDTO */
+        ProtectionSummaryDTO: {
+            /** Action Summary */
+            action_summary: string;
+            /** As Of Utc */
+            as_of_utc: string;
+            /** Capabilities */
+            capabilities: components["schemas"]["ProtectionCapabilityDTO"][];
+            /** First Run */
+            first_run: boolean;
+            /** Future Levels */
+            future_levels: components["schemas"]["ProtectionLevelDTO"][];
+            /** Headline */
+            headline: string;
+            /** Notifications */
+            notifications: components["schemas"]["UserNotificationDTO"][];
+            /**
+             * Protection Mode
+             * @default MONITORING
+             */
+            protection_mode: string;
+            /** Recent Activity */
+            recent_activity: components["schemas"]["SimpleActivityDTO"][];
+            /**
+             * Response Mode
+             * @default SIMULATE_ONLY
+             */
+            response_mode: string;
+            /** State */
+            state: string;
+            /** Subheadline */
+            subheadline: string;
+            /** Symbol */
+            symbol: string;
+            /** Sysmon Available */
+            sysmon_available: boolean;
+            /** System Health */
+            system_health: components["schemas"]["SystemHealthItemDTO"][];
+            today: components["schemas"]["ProtectionTodayDTO"];
+            /** Visibility Note */
+            visibility_note?: string | null;
+        };
+        /** ProtectionTodayDTO */
+        ProtectionTodayDTO: {
+            /** Actions Required */
+            actions_required: number;
+            /** Activities Checked */
+            activities_checked: number;
+            /** Serious Threats */
+            serious_threats: number;
+            /** Unusual Activities */
+            unusual_activities: number;
+        };
         /** ProvenanceDTO */
         ProvenanceDTO: {
             /** Channel */
@@ -1851,6 +2049,11 @@ export interface components {
             raw_payload_sha256?: string | null;
             /** Source Record Id */
             source_record_id: string;
+        };
+        /** RemoveWatchedDirectoryRequest */
+        RemoveWatchedDirectoryRequest: {
+            /** Directory */
+            directory: string;
         };
         /** ReplayRunRequest */
         ReplayRunRequest: {
@@ -2172,6 +2375,36 @@ export interface components {
             /** Expires At Utc */
             expires_at_utc: string;
         };
+        /** SimpleActivityDTO */
+        SimpleActivityDTO: {
+            /** Activity Id */
+            activity_id: string;
+            /** Origin Mode */
+            origin_mode: string;
+            /** Source Id */
+            source_id: string;
+            /** Source Kind */
+            source_kind: string;
+            /**
+             * Technical Details Available
+             * @default true
+             */
+            technical_details_available: boolean;
+            /** User Action */
+            user_action: string;
+            /** User Impact */
+            user_impact: string;
+            /** User Severity */
+            user_severity: string;
+            /** User Severity Label */
+            user_severity_label: string;
+            /** User Summary */
+            user_summary: string;
+            /** When Utc */
+            when_utc: string;
+            /** Why Noticed */
+            why_noticed: string;
+        };
         /** SimulatedActionDTO */
         SimulatedActionDTO: {
             /** Action Type */
@@ -2219,6 +2452,68 @@ export interface components {
             /** Would Perform */
             would_perform: string;
         };
+        /** SystemHealthItemDTO */
+        SystemHealthItemDTO: {
+            /** Detail */
+            detail: string;
+            /** Item Id */
+            item_id: string;
+            /** Label */
+            label: string;
+            /** Status */
+            status: string;
+        };
+        /** UserNotificationDTO */
+        UserNotificationDTO: {
+            /** Body */
+            body: string;
+            /** Created Utc */
+            created_utc: string;
+            /** Dedupe Key */
+            dedupe_key: string;
+            /** Level */
+            level: string;
+            /** Notification Id */
+            notification_id: string;
+            /** Origin Mode */
+            origin_mode: string;
+            /** Title */
+            title: string;
+        };
+        /** UserPreferencesDTO */
+        UserPreferencesDTO: {
+            /**
+             * First Run Dismissed
+             * @default false
+             */
+            first_run_dismissed: boolean;
+            /**
+             * Notifications Enabled
+             * @default true
+             */
+            notifications_enabled: boolean;
+            /**
+             * Open At Login
+             * @default false
+             */
+            open_at_login: boolean;
+            /**
+             * Open Minimized
+             * @default false
+             */
+            open_minimized: boolean;
+            /**
+             * Preferred Mode
+             * @default protection
+             * @enum {string}
+             */
+            preferred_mode: "protection" | "soc";
+            /**
+             * Start Automatically
+             * @default false
+             */
+            start_automatically: boolean;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -2236,6 +2531,15 @@ export interface components {
         VerifyExportResponseDTO: {
             export: components["schemas"]["EvidenceExportDTO"];
             verification: components["schemas"]["BundleVerificationDTO"];
+        };
+        /** WatchedDirectoriesDTO */
+        WatchedDirectoriesDTO: {
+            /** Directories */
+            directories: string[];
+            /** Enabled */
+            enabled: boolean;
+            /** Note */
+            note: string;
         };
     };
     responses: never;
@@ -3551,6 +3855,256 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OverviewDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    protection_diagnostics_api_v1_protection_diagnostics_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                bs_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticsResponseDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_protection_settings_api_v1_protection_settings_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                bs_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPreferencesDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_protection_settings_api_v1_protection_settings_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                bs_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserPreferencesDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPreferencesDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    protection_summary_api_v1_protection_summary_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                bs_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtectionSummaryDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_watched_directories_api_v1_protection_watched_directories_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                bs_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchedDirectoriesDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_watched_directory_api_v1_protection_watched_directories_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                bs_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddWatchedDirectoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchedDirectoriesDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_watched_directory_api_v1_protection_watched_directories_remove_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                bs_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveWatchedDirectoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchedDirectoriesDTO"];
                 };
             };
             /** @description Validation Error */

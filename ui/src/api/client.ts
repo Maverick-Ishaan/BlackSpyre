@@ -38,6 +38,11 @@ export type VerifyExportResponseDTO = components["schemas"]["VerifyExportRespons
 export type ResponseItemDetailDTO = components["schemas"]["ResponseItemDetailDTO"];
 export type CircuitBreakerDTO = components["schemas"]["CircuitBreakerDTO"];
 export type SimulatedActionDTO = components["schemas"]["SimulatedActionDTO"];
+export type ProtectionSummaryDTO = components["schemas"]["ProtectionSummaryDTO"];
+export type SimpleActivityDTO = components["schemas"]["SimpleActivityDTO"];
+export type DiagnosticsResponseDTO = components["schemas"]["DiagnosticsResponseDTO"];
+export type UserPreferencesDTO = components["schemas"]["UserPreferencesDTO"];
+export type WatchedDirectoriesDTO = components["schemas"]["WatchedDirectoriesDTO"];
 
 export class ApiError extends Error {
   readonly status: number;
@@ -273,5 +278,26 @@ export const api = {
     requestJson<CircuitBreakerDTO>("/api/v1/response/circuit-breaker/reset", {
       method: "POST",
       body: JSON.stringify({ reason }),
+    }),
+  getProtectionSummary: () => requestJson<ProtectionSummaryDTO>("/api/v1/protection/summary"),
+  getProtectionDiagnostics: () =>
+    requestJson<DiagnosticsResponseDTO>("/api/v1/protection/diagnostics"),
+  getProtectionSettings: () => requestJson<UserPreferencesDTO>("/api/v1/protection/settings"),
+  updateProtectionSettings: (body: UserPreferencesDTO) =>
+    requestJson<UserPreferencesDTO>("/api/v1/protection/settings", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  getWatchedDirectories: () =>
+    requestJson<WatchedDirectoriesDTO>("/api/v1/protection/watched-directories"),
+  addWatchedDirectory: (directory: string, confirmed: boolean) =>
+    requestJson<WatchedDirectoriesDTO>("/api/v1/protection/watched-directories", {
+      method: "POST",
+      body: JSON.stringify({ directory, confirmed }),
+    }),
+  removeWatchedDirectory: (directory: string) =>
+    requestJson<WatchedDirectoriesDTO>("/api/v1/protection/watched-directories/remove", {
+      method: "POST",
+      body: JSON.stringify({ directory }),
     }),
 };

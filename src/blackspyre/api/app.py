@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import yaml
 from fastapi import (
     Cookie,
     Depends,
@@ -28,6 +29,7 @@ from blackspyre.api.auth import (
 )
 from blackspyre.api.dto import (
     AdapterStatusDTO,
+    AddWatchedDirectoryRequest,
     AnalystNoteDTO,
     AuditChainRecordDTO,
     AuditPageDTO,
@@ -47,6 +49,8 @@ from blackspyre.api.dto import (
     DeceptionProvisionRequest,
     DeceptionRotateRequest,
     DeceptionSummaryDTO,
+    DiagnosticItemDTO,
+    DiagnosticsResponseDTO,
     DispositionRecordDTO,
     EntitiesPageDTO,
     EntityDetailDTO,
@@ -77,7 +81,12 @@ from blackspyre.api.dto import (
     OriginFilter,
     OverviewDTO,
     PolicyEvaluationDTO,
+    ProtectionCapabilityDTO,
+    ProtectionLevelDTO,
+    ProtectionSummaryDTO,
+    ProtectionTodayDTO,
     ProvenanceDTO,
+    RemoveWatchedDirectoryRequest,
     ReplayRunRequest,
     ReplayRunResponse,
     ReplayScenarioDTO,
@@ -93,14 +102,19 @@ from blackspyre.api.dto import (
     SensorHeartbeatDTO,
     SensorsStatusDTO,
     SessionResponse,
+    SimpleActivityDTO,
     SimulatedActionDTO,
+    SystemHealthItemDTO,
+    UserNotificationDTO,
+    UserPreferencesDTO,
     VerifyExportResponseDTO,
+    WatchedDirectoriesDTO,
 )
 from blackspyre.api.replay_catalog import PACKAGED_REPLAY_SCENARIOS, resolve_allowlisted_scenario
 from blackspyre.api.security import SecurityHeadersMiddleware
 from blackspyre.api.sse import SseEventHub
 from blackspyre.config.loader import load_yaml_config
-from blackspyre.config.models import CoreConfig, ScoringConfig
+from blackspyre.config.models import CoreConfig, ScoringConfig, SensorConfig
 from blackspyre.core.correlation.compiler import load_correlation_rules
 from blackspyre.core.correlation.engine import CorrelationEngine, format_correlation_why
 from blackspyre.core.deception.manager import DeceptionError, DeceptionManager
@@ -113,6 +127,20 @@ from blackspyre.core.graph.builder import CausalGraphBuilder
 from blackspyre.core.graph.store import CausalGraphStore
 from blackspyre.core.incidents.engine import IncidentEngine, IncidentError, format_incident_why
 from blackspyre.core.ingest.service import TelemetryIngestionService
+from blackspyre.core.protection import (
+    ProtectionEvaluationInput,
+    UserPreferences,
+    build_notifications,
+    build_protection_levels,
+    build_realtime_capabilities,
+    evaluate_protection_state,
+    explain_correlation_simple,
+    explain_finding_simple,
+    explain_incident_simple,
+    filter_notifications,
+    load_user_preferences,
+    save_user_preferences,
+)
 from blackspyre.core.response.engine import ResponseEngine, ResponseError, format_response_why
 from blackspyre.core.storage.correlation_repo import SqliteCorrelationRepository
 from blackspyre.core.storage.cursor_repo import SqliteAuditRepository, SqliteCursorStreamRepository
@@ -156,6 +184,7 @@ from blackspyre.domain.response import (
 )
 from blackspyre.domain.risk import RiskExplanation
 from blackspyre.harness.replay import ensure_lab_deception_assets, replay_fixture_file
+from blackspyre.sensor.adapters.filesystem import validate_user_watch_directory
 from blackspyre.sensor.adapters.sysmon import probe_sysmon_channel
 
 
@@ -370,12 +399,20 @@ class ApiAppState:
         repo_root: Path = Path("."),
         sse_hub: SseEventHub | None = None,
         graph_store: CausalGraphStore | None = None,
+        preferences_path: Path | None = None,
+        sensor_config_path: Path | None = None,
+        sysmon_probe_fn: Callable[[], tuple[bool, str]] | None = None,
     ) -> None:
         self.db = db
         self.writer = writer
         self.config = config
         self.scoring_config = scoring_config
         self.repo_root = repo_root
+        self.preferences_path = preferences_path or (
+            Path(config.storage.data_dir) / "user_preferences.json"
+        )
+        self.sensor_config_path = sensor_config_path or (repo_root / "config/default/sensor.yaml")
+        self.sysmon_probe_fn = sysmon_probe_fn or probe_sysmon_channel
         self.event_repo = SqliteEventRepository(db, writer)
         self.sensor_repo = SqliteSensorCheckpointRepository(db, writer)
         self.detection_repo = SqliteDetectionRepository(db, writer)
@@ -487,6 +524,587 @@ def create_app(
     @app.get("/api/v1/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:
         return HealthResponse()
+
+    def _load_sensor_cfg_or_none() -> SensorConfig | None:
+        if not state.sensor_config_path.is_file():
+            return None
+        try:
+            return load_yaml_config(state.sensor_config_path, SensorConfig).model
+        except Exception:
+            return None
+
+    def _build_protection_eval() -> tuple[
+        ProtectionEvaluationInput,
+        bool,
+        str,
+        list[dict[str, Any]],
+        str,
+    ]:
+        now_dt = datetime.now(UTC)
+        db_ok = True
+        jmode = ""
+        try:
+            jmode = state.db.journal_mode()
+            db_ok = jmode.lower() in {"wal", "delete", "memory", "persist"}
+        except Exception:
+            db_ok = False
+
+        hbs = list(state.sensor_repo.list_latest_heartbeats(limit=3)) if db_ok else []
+        has_hb = len(hbs) > 0
+        hb_fresh = False
+        failed_collectors = 0
+        dropped_events = 0
+        if hbs:
+            latest = hbs[0]
+            dropped_events = int(latest.get("dropped_event_count", 0))
+            try:
+                rec_dt = datetime.fromisoformat(str(latest.get("received_utc", "")))
+                if rec_dt.tzinfo is None:
+                    rec_dt = rec_dt.replace(tzinfo=UTC)
+                hb_fresh = (now_dt - rec_dt).total_seconds() <= 90.0
+            except ValueError:
+                hb_fresh = False
+            for ad in latest.get("adapters", []):
+                if str(ad.get("state")) == "FAILED":
+                    failed_collectors += 1
+
+        sys_ok, sys_msg = state.sysmon_probe_fn()
+        sensor_cfg = _load_sensor_cfg_or_none()
+        fs_count = len(sensor_cfg.collectors.watched_directories) if sensor_cfg else 0
+
+        open_crit_high_inc = 0
+        open_other_inc = 0
+        live_crit_f = 0
+        live_high_f = 0
+        if db_ok:
+            for inc in state.incident_repo.list_incidents(origin_mode=OriginMode.LIVE, limit=100):
+                if inc.current_state != IncidentState.RESOLVED:
+                    if inc.severity in {RuleSeverity.CRITICAL, RuleSeverity.HIGH}:
+                        open_crit_high_inc += 1
+                    else:
+                        open_other_inc += 1
+            for f in state.detection_repo.query(origin_mode=OriginMode.LIVE, limit=100):
+                if f.severity == RuleSeverity.CRITICAL:
+                    live_crit_f += 1
+                elif f.severity == RuleSeverity.HIGH:
+                    live_high_f += 1
+
+        eval_in = ProtectionEvaluationInput(
+            db_healthy=db_ok,
+            has_heartbeat=has_hb,
+            heartbeat_fresh=hb_fresh,
+            failed_collectors=failed_collectors,
+            dropped_event_count=dropped_events,
+            sysmon_available=sys_ok,
+            filesystem_watch_count=fs_count,
+            open_critical_or_high_live_incidents=open_crit_high_inc,
+            open_other_live_incidents=open_other_inc,
+            live_critical_findings=live_crit_f,
+            live_high_findings=live_high_f,
+            response_mode="SIMULATE_ONLY",
+        )
+        return eval_in, sys_ok, sys_msg, hbs, jmode
+
+    @app.get(
+        "/api/v1/protection/summary",
+        response_model=ProtectionSummaryDTO,
+        tags=["protection"],
+    )
+    def protection_summary(
+        _sess: AuthSession = Depends(auth_read),  # noqa: B008
+    ) -> ProtectionSummaryDTO:
+        now_dt = datetime.now(UTC)
+        today_prefix = now_dt.date().isoformat()
+        eval_in, sys_ok, sys_msg, hbs, jmode = _build_protection_eval()
+        res = evaluate_protection_state(eval_in)
+        prefs = load_user_preferences(state.preferences_path)
+
+        # Strictly isolate normal-user "Today" & recent activity to LIVE telemetry.
+        live_events = (
+            state.event_repo.query(origin_mode=OriginMode.LIVE, limit=500)
+            if eval_in.db_healthy
+            else []
+        )
+        live_findings = (
+            state.detection_repo.query(origin_mode=OriginMode.LIVE, limit=50)
+            if eval_in.db_healthy
+            else []
+        )
+        live_corrs = (
+            state.corr_repo.query(origin_mode=OriginMode.LIVE, limit=25)
+            if eval_in.db_healthy
+            else []
+        )
+        live_incidents = (
+            state.incident_repo.list_incidents(origin_mode=OriginMode.LIVE, limit=25)
+            if eval_in.db_healthy
+            else []
+        )
+
+        activities_today = sum(
+            1 for e in live_events if e.time_utc.isoformat().startswith(today_prefix)
+        )
+        unusual_today = sum(
+            1 for f in live_findings if f.event_time_utc.isoformat().startswith(today_prefix)
+        )
+        serious_today = sum(
+            1
+            for f in live_findings
+            if f.event_time_utc.isoformat().startswith(today_prefix)
+            and f.severity in {RuleSeverity.HIGH, RuleSeverity.CRITICAL}
+        )
+        actions_req = eval_in.open_critical_or_high_live_incidents + eval_in.live_critical_findings
+
+        simple_items: list[SimpleActivityDTO] = []
+        for inc in live_incidents[:10]:
+            ex = explain_incident_simple(inc)
+            simple_items.append(
+                SimpleActivityDTO(
+                    activity_id=ex.activity_id,
+                    source_kind=ex.source_kind,
+                    source_id=ex.source_id,
+                    user_summary=ex.user_summary,
+                    why_noticed=ex.why_noticed,
+                    user_impact=ex.user_impact,
+                    user_action=ex.user_action,
+                    user_severity=ex.user_severity.value,
+                    user_severity_label=ex.user_severity_label,
+                    when_utc=ex.when_utc,
+                    origin_mode=ex.origin_mode,
+                    technical_details_available=ex.technical_details_available,
+                )
+            )
+        for cf in live_corrs[:10]:
+            ex = explain_correlation_simple(cf)
+            simple_items.append(
+                SimpleActivityDTO(
+                    activity_id=ex.activity_id,
+                    source_kind=ex.source_kind,
+                    source_id=ex.source_id,
+                    user_summary=ex.user_summary,
+                    why_noticed=ex.why_noticed,
+                    user_impact=ex.user_impact,
+                    user_action=ex.user_action,
+                    user_severity=ex.user_severity.value,
+                    user_severity_label=ex.user_severity_label,
+                    when_utc=ex.when_utc,
+                    origin_mode=ex.origin_mode,
+                    technical_details_available=ex.technical_details_available,
+                )
+            )
+        for f in live_findings[:15]:
+            ex = explain_finding_simple(f)
+            simple_items.append(
+                SimpleActivityDTO(
+                    activity_id=ex.activity_id,
+                    source_kind=ex.source_kind,
+                    source_id=ex.source_id,
+                    user_summary=ex.user_summary,
+                    why_noticed=ex.why_noticed,
+                    user_impact=ex.user_impact,
+                    user_action=ex.user_action,
+                    user_severity=ex.user_severity.value,
+                    user_severity_label=ex.user_severity_label,
+                    when_utc=ex.when_utc,
+                    origin_mode=ex.origin_mode,
+                    technical_details_available=ex.technical_details_available,
+                )
+            )
+        simple_items.sort(key=lambda x: x.when_utc, reverse=True)
+
+        sensor_status = (
+            "HEALTHY"
+            if eval_in.has_heartbeat and eval_in.heartbeat_fresh and eval_in.failed_collectors == 0
+            else ("DEGRADED" if eval_in.has_heartbeat else "WAITING")
+        )
+        system_health = [
+            SystemHealthItemDTO(
+                item_id="core",
+                label="Core security engine",
+                status="HEALTHY" if eval_in.db_healthy else "OFFLINE",
+                detail=(
+                    f"Local database active ({jmode})."
+                    if eval_in.db_healthy
+                    else "Local database unavailable."
+                ),
+            ),
+            SystemHealthItemDTO(
+                item_id="sensor",
+                label="Sensor",
+                status=sensor_status,
+                detail=(
+                    f"Last update {hbs[0]['received_utc']}."
+                    if hbs
+                    else "Waiting for initial sensor heartbeat."
+                ),
+            ),
+            SystemHealthItemDTO(
+                item_id="telemetry",
+                label="Telemetry",
+                status=(
+                    "HEALTHY"
+                    if eval_in.heartbeat_fresh and eval_in.dropped_event_count == 0
+                    else ("ATTENTION" if eval_in.dropped_event_count > 0 else "LIMITED")
+                ),
+                detail=(
+                    "All recent activity checked."
+                    if eval_in.dropped_event_count == 0 and eval_in.heartbeat_fresh
+                    else (
+                        f"{eval_in.dropped_event_count} events skipped during peak load."
+                        if eval_in.dropped_event_count > 0
+                        else "Waiting for fresh Windows telemetry."
+                    )
+                ),
+            ),
+            SystemHealthItemDTO(
+                item_id="advanced_monitoring",
+                label="Advanced monitoring",
+                status="HEALTHY" if sys_ok else "LIMITED",
+                detail=(
+                    "Optional Sysmon telemetry active."
+                    if sys_ok
+                    else f"Optional Sysmon is not configured. {sys_msg}"
+                ),
+            ),
+        ]
+
+        notifs = filter_notifications(
+            build_notifications(
+                state_result=res,
+                open_serious_live_incidents=eval_in.open_critical_or_high_live_incidents,
+                sysmon_available=sys_ok,
+                now_utc=now_dt,
+            ),
+            notifications_enabled=prefs.notifications_enabled,
+        )
+
+        return ProtectionSummaryDTO(
+            state=res.state.value,
+            symbol=res.symbol,
+            headline=res.headline,
+            subheadline=res.subheadline,
+            action_summary=res.action_summary,
+            visibility_note=res.visibility_note,
+            protection_mode="MONITORING",
+            response_mode="SIMULATE_ONLY",
+            sysmon_available=sys_ok,
+            first_run=not prefs.first_run_dismissed,
+            as_of_utc=now_dt.isoformat(),
+            capabilities=[
+                ProtectionCapabilityDTO(**c) for c in build_realtime_capabilities(eval_in)
+            ],
+            today=ProtectionTodayDTO(
+                activities_checked=activities_today,
+                unusual_activities=unusual_today,
+                serious_threats=serious_today,
+                actions_required=actions_req,
+            ),
+            recent_activity=simple_items[:15],
+            system_health=system_health,
+            future_levels=[
+                ProtectionLevelDTO(
+                    level_id=str(lv["level_id"]),
+                    label=str(lv["label"]),
+                    active=bool(lv["active"]),
+                    available=bool(lv["available"]),
+                    status_note=str(lv["status_note"]),
+                )
+                for lv in build_protection_levels()
+            ],
+            notifications=[
+                UserNotificationDTO(
+                    notification_id=n.notification_id,
+                    dedupe_key=n.dedupe_key,
+                    level=n.level,
+                    title=n.title,
+                    body=n.body,
+                    created_utc=n.created_utc,
+                    origin_mode=n.origin_mode,
+                )
+                for n in notifs
+            ],
+        )
+
+    @app.get(
+        "/api/v1/protection/diagnostics",
+        response_model=DiagnosticsResponseDTO,
+        tags=["protection"],
+    )
+    def protection_diagnostics(
+        _sess: AuthSession = Depends(auth_read),  # noqa: B008
+    ) -> DiagnosticsResponseDTO:
+        eval_in, sys_ok, sys_msg, hbs, jmode = _build_protection_eval()
+        items = [
+            DiagnosticItemDTO(
+                check_id="core",
+                label="Core",
+                status="PASS" if eval_in.db_healthy else "FAIL",
+                summary=(
+                    f"Core engine and SQLite database healthy (journal={jmode})."
+                    if eval_in.db_healthy
+                    else "Core database could not be verified."
+                ),
+                remediation=None if eval_in.db_healthy else "Restart BlackSpyre and inspect logs.",
+            ),
+            DiagnosticItemDTO(
+                check_id="sensor",
+                label="Sensor",
+                status=("PASS" if eval_in.has_heartbeat and eval_in.heartbeat_fresh else "WARN"),
+                summary=(
+                    f"Sensor connected (last heartbeat {hbs[0]['received_utc']})."
+                    if eval_in.has_heartbeat and eval_in.heartbeat_fresh
+                    else "No fresh sensor heartbeat received recently."
+                ),
+                remediation=(
+                    None
+                    if eval_in.has_heartbeat and eval_in.heartbeat_fresh
+                    else "Ensure BlackSpyre was started via `blackspyre start`."
+                ),
+            ),
+            DiagnosticItemDTO(
+                check_id="api",
+                label="API",
+                status="PASS",
+                summary="Loopback API responding on 127.0.0.1.",
+            ),
+            DiagnosticItemDTO(
+                check_id="authentication",
+                label="Authentication",
+                status="PASS",
+                summary="Local session authenticated via HttpOnly cookie and separate console key.",
+            ),
+            DiagnosticItemDTO(
+                check_id="spool",
+                label="Spool",
+                status="PASS" if eval_in.dropped_event_count == 0 else "WARN",
+                summary=(
+                    "No dropped telemetry events recorded."
+                    if eval_in.dropped_event_count == 0
+                    else f"{eval_in.dropped_event_count} telemetry events skipped."
+                ),
+                remediation=(
+                    None
+                    if eval_in.dropped_event_count == 0
+                    else "Inspect system load and Sensor spool settings."
+                ),
+            ),
+            DiagnosticItemDTO(
+                check_id="event_log",
+                label="Event Log",
+                status="PASS" if eval_in.failed_collectors == 0 else "WARN",
+                summary=(
+                    "Configured Event Log collectors report healthy status."
+                    if eval_in.failed_collectors == 0
+                    else f"{eval_in.failed_collectors} collector(s) reported FAILED."
+                ),
+                remediation=(
+                    None
+                    if eval_in.failed_collectors == 0
+                    else "Confirm the Sensor account belongs to 'Event Log Readers'."
+                ),
+            ),
+            DiagnosticItemDTO(
+                check_id="sysmon",
+                label="Sysmon (optional)",
+                status="PASS" if sys_ok else "WARN",
+                summary=(
+                    "Optional advanced Windows telemetry (Sysmon) is active."
+                    if sys_ok
+                    else "Sysmon is not installed; process and network visibility is reduced."
+                ),
+                remediation=(
+                    None
+                    if sys_ok
+                    else (
+                        "Optional: see docs/SYSMON_SETUP.md to install Sysmon manually. "
+                        f"BlackSpyre never installs Sysmon automatically. ({sys_msg})"
+                    )
+                ),
+            ),
+            DiagnosticItemDTO(
+                check_id="database",
+                label="Database",
+                status="PASS" if eval_in.db_healthy else "FAIL",
+                summary=(
+                    "Local SQLite storage accessible."
+                    if eval_in.db_healthy
+                    else "Local SQLite storage inaccessible."
+                ),
+                remediation=None if eval_in.db_healthy else "Check runtime directory permissions.",
+            ),
+        ]
+        has_fail = any(i.status == "FAIL" for i in items)
+        has_warn = any(i.status == "WARN" for i in items)
+        overall = "ERROR" if has_fail else ("ATTENTION" if has_warn else "GOOD")
+        headline = "Everything looks good." if overall == "GOOD" else "BlackSpyre needs attention."
+        return DiagnosticsResponseDTO(
+            overall_status=overall,
+            headline=headline,
+            checked_utc=datetime.now(UTC).isoformat(),
+            items=items,
+        )
+
+    @app.get(
+        "/api/v1/protection/settings",
+        response_model=UserPreferencesDTO,
+        tags=["protection"],
+    )
+    def get_protection_settings(
+        _sess: AuthSession = Depends(auth_read),  # noqa: B008
+    ) -> UserPreferencesDTO:
+        prefs = load_user_preferences(state.preferences_path)
+        return UserPreferencesDTO(**prefs.model_dump())
+
+    @app.post(
+        "/api/v1/protection/settings",
+        response_model=UserPreferencesDTO,
+        tags=["protection"],
+    )
+    def update_protection_settings(
+        body: UserPreferencesDTO,
+        sess: AuthSession = Depends(auth_mutate),  # noqa: B008
+    ) -> UserPreferencesDTO:
+        saved = save_user_preferences(state.preferences_path, UserPreferences(**body.model_dump()))
+        state.audit_repo.append(
+            {
+                "actor": sess.actor,
+                "action": "protection.settings.update",
+                "resource": "user_preferences",
+                "outcome": "ALLOWED",
+                "detail": {
+                    "preferred_mode": saved.preferred_mode,
+                    "notifications_enabled": saved.notifications_enabled,
+                },
+            }
+        )
+        return UserPreferencesDTO(**saved.model_dump())
+
+    @app.get(
+        "/api/v1/protection/watched-directories",
+        response_model=WatchedDirectoriesDTO,
+        tags=["protection"],
+    )
+    def get_watched_directories(
+        _sess: AuthSession = Depends(auth_read),  # noqa: B008
+    ) -> WatchedDirectoriesDTO:
+        scfg = _load_sensor_cfg_or_none()
+        if scfg is None:
+            return WatchedDirectoriesDTO(
+                enabled=False,
+                directories=[],
+                note="Sensor configuration file not found.",
+            )
+        dirs = list(scfg.collectors.watched_directories)
+        return WatchedDirectoriesDTO(
+            enabled=scfg.collectors.enable_filesystem,
+            directories=dirs,
+            note=(
+                "No custom folders are monitored yet (safe default). Whole-drive and system "
+                "folders are blocked."
+                if not dirs
+                else "Restart BlackSpyre after changing monitored folders."
+            ),
+        )
+
+    @app.post(
+        "/api/v1/protection/watched-directories",
+        response_model=WatchedDirectoriesDTO,
+        tags=["protection"],
+    )
+    def add_watched_directory(
+        body: AddWatchedDirectoryRequest,
+        sess: AuthSession = Depends(auth_mutate),  # noqa: B008
+    ) -> WatchedDirectoriesDTO:
+        if not body.confirmed:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Explicit user confirmation is required before adding a monitored folder.",
+            )
+        ok, msg = validate_user_watch_directory(body.directory)
+        if not ok:
+            state.audit_repo.append(
+                {
+                    "actor": sess.actor,
+                    "action": "protection.watched_dir.add",
+                    "resource": "sensor.yaml",
+                    "outcome": "DENIED",
+                    "detail": {"reason": msg},
+                }
+            )
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
+        if not state.sensor_config_path.is_file():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Sensor configuration file not found.",
+            )
+        resolved = str(Path(body.directory).resolve())
+        raw_data = yaml.safe_load(state.sensor_config_path.read_text(encoding="utf-8"))
+        if not isinstance(raw_data, dict):
+            raise HTTPException(status_code=500, detail="Invalid sensor configuration format.")
+        collectors = raw_data.setdefault("collectors", {})
+        cur_dirs: list[str] = list(collectors.get("watched_directories", []))
+        if resolved not in {str(Path(d).resolve()) for d in cur_dirs}:
+            cur_dirs.append(resolved)
+            collectors["watched_directories"] = cur_dirs
+            tmp = state.sensor_config_path.with_suffix(".yaml.tmp")
+            tmp.write_text(yaml.safe_dump(raw_data, sort_keys=False), encoding="utf-8")
+            load_yaml_config(tmp, SensorConfig)
+            tmp.replace(state.sensor_config_path)
+        state.audit_repo.append(
+            {
+                "actor": sess.actor,
+                "action": "protection.watched_dir.add",
+                "resource": "sensor.yaml",
+                "outcome": "ALLOWED",
+                "detail": {"directory": resolved},
+            }
+        )
+        return WatchedDirectoriesDTO(
+            enabled=bool(collectors.get("enable_filesystem", True)),
+            directories=cur_dirs,
+            note="Folder added. Restart BlackSpyre to begin monitoring it.",
+        )
+
+    @app.post(
+        "/api/v1/protection/watched-directories/remove",
+        response_model=WatchedDirectoriesDTO,
+        tags=["protection"],
+    )
+    def remove_watched_directory(
+        body: RemoveWatchedDirectoryRequest,
+        sess: AuthSession = Depends(auth_mutate),  # noqa: B008
+    ) -> WatchedDirectoriesDTO:
+        if not state.sensor_config_path.is_file():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Sensor configuration file not found.",
+            )
+        raw_data = yaml.safe_load(state.sensor_config_path.read_text(encoding="utf-8"))
+        if not isinstance(raw_data, dict):
+            raise HTTPException(status_code=500, detail="Invalid sensor configuration format.")
+        collectors = raw_data.setdefault("collectors", {})
+        cur_dirs: list[str] = list(collectors.get("watched_directories", []))
+        updated = [d for d in cur_dirs if d != body.directory]
+        if len(updated) != len(cur_dirs):
+            collectors["watched_directories"] = updated
+            tmp = state.sensor_config_path.with_suffix(".yaml.tmp")
+            tmp.write_text(yaml.safe_dump(raw_data, sort_keys=False), encoding="utf-8")
+            load_yaml_config(tmp, SensorConfig)
+            tmp.replace(state.sensor_config_path)
+        state.audit_repo.append(
+            {
+                "actor": sess.actor,
+                "action": "protection.watched_dir.remove",
+                "resource": "sensor.yaml",
+                "outcome": "ALLOWED",
+                "detail": {"removed": body.directory},
+            }
+        )
+        return WatchedDirectoriesDTO(
+            enabled=bool(collectors.get("enable_filesystem", True)),
+            directories=updated,
+            note="Folder removed. Restart BlackSpyre to apply changes.",
+        )
 
     @app.post("/api/v1/auth/login", response_model=SessionResponse, tags=["auth"])
     def login(body: LoginRequest, response: Response) -> SessionResponse:

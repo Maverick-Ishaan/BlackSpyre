@@ -3,6 +3,20 @@
 All notable changes to BlackSpyre are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - Unreleased
+
+Desktop Experience & Human-Friendly Protection Center built over the same deterministic security engine, keeping `SPEC.md` and tag `v0.1.0` immutable.
+
+### Added
+- **Protection Center (Default Landing Experience):** Calm, accessible human-friendly surface (`Protection`, `Diagnostics`, `Settings`) answering *"Am I protected?"*, *"Has BlackSpyre found anything important?"*, and *"Do I need to do anything?"*, with persistent mode switcher preserving the full **`Advanced / SOC Console`**.
+- **Deterministic Protection State Model (`src/blackspyre/core/protection/state.py`):** Computes `PROTECTED`, `LIMITED`, `ATTENTION`, `DEGRADED`, `ACTION_REQUIRED`, and `OFFLINE` from real `LIVE` telemetry, collector health, dropped events, open incidents/findings, DB health, and Sysmon availability (strictly isolated from `LAB_REPLAY`).
+- **Simple-Explanation Model (Zero LLM):** Plain-language `user_summary`, `why_noticed`, `user_impact`, `user_action`, and calm severity mapping (`No action needed`, `Worth monitoring`, `Review recommended`, `Immediate attention recommended`) with *"What happened?"* drawer and **`View technical details →`** link to unchanged underlying evidence. Frozen v0.1 rule YAML hashes remain untouched.
+- **Protection APIs:** Added `GET /api/v1/protection/summary`, `GET /api/v1/protection/diagnostics`, `GET/POST /api/v1/protection/settings`, and `GET/POST /api/v1/protection/watched-directories` (+ `/remove`) with CSRF, explicit confirmation, symlink/reparse-point rejection, and audit logging.
+- **Future Protection Level Seams:** Added non-activatable `ASSISTED_PROTECTION` and `REAL_TIME_PROTECTION` roadmap seams labeled `COMING IN A FUTURE VALIDATED RELEASE` alongside active `MONITORING` / `SIMULATE_ONLY`.
+- **Desktop Experience:** Added `blackspyre desktop` zero-SDK chromeless Edge app-window launcher (loopback-only, no `shell=True`, reuses `LocalSupervisor` & one-time `#bootstrap=` auth) plus thin unprivileged `.NET 8 / WebView2` shell scaffold (`desktop/BlackSpyre.Shell/`).
+- **Calm Notification Filtering:** Deterministic deduplicated notification filter preventing telemetry floods, suppressing `LAB_REPLAY`, and excluding private command lines/paths.
+- **Documentation:** Added `docs/V03_DESKTOP_AND_PROTECTION_PLAN.md` and `docs/REAL_TIME_PROTECTION_ROADMAP.md`.
+
 ## [0.2.0] - Unreleased
 
 Productization & Local Deployment update preserving all `v0.1.0` privilege/process/security boundaries and keeping `SPEC.md` and tag `v0.1.0` immutable.

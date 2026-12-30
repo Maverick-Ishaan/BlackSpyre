@@ -43,6 +43,125 @@ class LogoutResponse(BaseModel):
     authenticated: bool = False
 
 
+class ProtectionCapabilityDTO(BaseModel):
+    capability_id: str
+    label: str
+    status: str
+    description: str
+
+
+class ProtectionTodayDTO(BaseModel):
+    activities_checked: int
+    unusual_activities: int
+    serious_threats: int
+    actions_required: int
+
+
+class SimpleActivityDTO(BaseModel):
+    activity_id: str
+    source_kind: str
+    source_id: str
+    user_summary: str
+    why_noticed: str
+    user_impact: str
+    user_action: str
+    user_severity: str
+    user_severity_label: str
+    when_utc: str
+    origin_mode: str
+    technical_details_available: bool = True
+
+
+class SystemHealthItemDTO(BaseModel):
+    item_id: str
+    label: str
+    status: str
+    detail: str
+
+
+class ProtectionLevelDTO(BaseModel):
+    level_id: str
+    label: str
+    active: bool
+    available: bool
+    status_note: str
+
+
+class UserNotificationDTO(BaseModel):
+    notification_id: str
+    dedupe_key: str
+    level: str
+    title: str
+    body: str
+    created_utc: str
+    origin_mode: str
+
+
+class ProtectionSummaryDTO(BaseModel):
+    state: str
+    symbol: str
+    headline: str
+    subheadline: str
+    action_summary: str
+    visibility_note: str | None = None
+    protection_mode: str = "MONITORING"
+    response_mode: str = "SIMULATE_ONLY"
+    sysmon_available: bool
+    first_run: bool
+    as_of_utc: str
+    capabilities: list[ProtectionCapabilityDTO]
+    today: ProtectionTodayDTO
+    recent_activity: list[SimpleActivityDTO]
+    system_health: list[SystemHealthItemDTO]
+    future_levels: list[ProtectionLevelDTO]
+    notifications: list[UserNotificationDTO]
+
+
+class DiagnosticItemDTO(BaseModel):
+    check_id: str
+    label: str
+    status: str
+    summary: str
+    remediation: str | None = None
+
+
+class DiagnosticsResponseDTO(BaseModel):
+    overall_status: str
+    headline: str
+    checked_utc: str
+    items: list[DiagnosticItemDTO]
+
+
+class UserPreferencesDTO(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    preferred_mode: Literal["protection", "soc"] = "protection"
+    first_run_dismissed: bool = False
+    notifications_enabled: bool = True
+    open_minimized: bool = False
+    open_at_login: bool = False
+    start_automatically: bool = False
+
+
+class WatchedDirectoriesDTO(BaseModel):
+    enabled: bool
+    directories: list[str]
+    note: str
+
+
+class AddWatchedDirectoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    directory: str = Field(min_length=1, max_length=512)
+    confirmed: bool = False
+
+
+class RemoveWatchedDirectoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    directory: str = Field(min_length=1, max_length=512)
+
+
 class ProvenanceDTO(BaseModel):
     collector_type: str
     channel: str

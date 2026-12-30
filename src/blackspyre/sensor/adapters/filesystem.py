@@ -40,13 +40,25 @@ def is_safe_watch_directory(raw_path: str) -> tuple[bool, str]:
 def validate_user_watch_directory(raw_path: str) -> tuple[bool, str]:
     """Strict validation for user-added filesystem watch directories.
 
-    Rejects bare drive roots, missing paths, and OS system directories to prevent
-    accidental whole-drive or sensitive system surveillance.
+    Rejects bare drive roots, missing paths, symlinks/reparse points, and OS
+    system directories to prevent accidental whole-drive or sensitive surveillance.
     """
+    raw_obj = Path(raw_path)
+    if raw_obj.is_symlink():
+        return False, f"Refusing to watch symlink or reparse point: {raw_obj}"
+    if sys.platform == "win32" and raw_obj.exists():
+        try:
+            st = raw_obj.lstat()
+            file_attrs = getattr(st, "st_file_attributes", 0)
+            if file_attrs & 0x0400:  # FILE_ATTRIBUTE_REPARSE_POINT
+                return False, f"Refusing to watch Windows reparse point / junction: {raw_obj}"
+        except OSError as exc:
+            return False, f"Cannot inspect directory attributes for {raw_obj}: {exc}"
+
     ok, msg = is_safe_watch_directory(raw_path)
     if not ok:
         return False, msg
-    target = Path(raw_path).resolve()
+    target = raw_obj.resolve()
     norm = str(target).lower().rstrip("\\/")
     blocked_prefixes = (
         "c:\\windows",
