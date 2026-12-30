@@ -1,0 +1,4 @@
+# Enforce deterministic LF line endings for generated Protobuf stubs so
+# byte-for-byte drift checks (`codegen_proto --check`) match across OSes
+# regardless of local Git `core.autocrlf` settings.
+src/blackspyre/contracts/proto/** text eol=lf

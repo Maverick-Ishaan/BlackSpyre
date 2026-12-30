@@ -21,7 +21,7 @@ grpc = [
 ]
 codegen = [
     "grpcio>=1.68.0,<2.0.0",
-    "grpcio-tools>=1.68.0,<2.0.0",
+    "grpcio-tools==1.81.2",
 ]
 windows = [
     "pywin32>=308; sys_platform == 'win32'",
@@ -40,7 +40,7 @@ dev = [
     "types-PyYAML>=6.0.12",
     "types-protobuf>=5.28.0",
     "grpcio>=1.68.0,<2.0.0",
-    "grpcio-tools>=1.68.0,<2.0.0",
+    "grpcio-tools==1.81.2",
 ]
 
 [project.scripts]

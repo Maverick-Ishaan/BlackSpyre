@@ -45,7 +45,9 @@ def _generate_into(proto_root: Path, out_dir: Path) -> None:
         init_file = directory / "__init__.py"
         if not init_file.exists():
             init_file.write_text(
-                '"""Generated Protobuf package (do not hand-edit)."""\n', encoding="utf-8"
+                '"""Generated Protobuf package (do not hand-edit)."""\n',
+                encoding="utf-8",
+                newline="\n",
             )
 
     for gen_file in out_dir.rglob("*"):
@@ -59,7 +61,7 @@ def _generate_into(proto_root: Path, out_dir: Path) -> None:
                 "from blackspyre.contracts.proto.blackspyre.control.v1 import ",
             )
             if updated != text:
-                gen_file.write_text(updated, encoding="utf-8")
+                gen_file.write_text(updated, encoding="utf-8", newline="\n")
 
 
 def _snapshot_tree(root: Path) -> dict[str, bytes]:
