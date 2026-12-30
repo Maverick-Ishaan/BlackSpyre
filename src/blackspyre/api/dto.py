@@ -22,6 +22,12 @@ class LoginRequest(BaseModel):
     token: str = Field(min_length=8, max_length=512)
 
 
+class BootstrapRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=16, max_length=256)
+
+
 class SessionResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

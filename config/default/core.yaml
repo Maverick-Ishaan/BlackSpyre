@@ -9,6 +9,7 @@ api:
   allowed_origins:
     - "http://127.0.0.1:5173"
     - "http://localhost:5173"
+  auth_token_key: "blackspyre_console_token"
 
 grpc:
   bind_host: "127.0.0.1"
@@ -16,6 +17,7 @@ grpc:
   require_auth: true
   require_mtls: false
   max_message_bytes: 4194304
+  auth_token_key: "blackspyre_local_grpc_token"
 
 storage:
   data_dir: "runtime/core/data"

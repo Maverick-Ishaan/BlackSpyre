@@ -3,6 +3,24 @@
 All notable changes to BlackSpyre are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - Unreleased
+
+Productization & Local Deployment update preserving all `v0.1.0` privilege/process/security boundaries and keeping `SPEC.md` and tag `v0.1.0` immutable.
+
+### Added
+- **Single-Command Local Lifecycle (`LocalSupervisor`):** New `blackspyre start`, `blackspyre stop`, `blackspyre restart`, `blackspyre status [--json]`, `blackspyre doctor [sysmon] [--json]`, `blackspyre logs`, `blackspyre config show`, and `blackspyre config filesystem list|add`.
+- **Privilege-Separated Orchestration:** Supervises separate Core, Sensor, and API subprocesses (explicit argv lists, `shell=False`) with ordered readiness probes, exact owned-PID tracking, graceful Windows `CTRL_BREAK_EVENT` / POSIX `SIGTERM` shutdown, SQLite WAL checkpoint on close, bounded crash handling (no restart loops), and concise human-readable startup UX (`--verbose` for raw logs, `--no-browser` supported).
+- **First-Run Local Security Setup:** Automatically creates missing runtime directories and provisions distinct DPAPI-backed local secrets on first startup while reusing existing secrets and databases on subsequent starts.
+- **Dedicated Console Secret & One-Time Browser Bootstrap:** Added `api.auth_token_key` defaulting to `blackspyre_console_token` (enforced distinct from `grpc.auth_token_key`). Added short-lived (60s), single-use, replay-protected `POST /api/v1/auth/bootstrap` delivered to the API via anonymous stdin pipe and launched via URL fragment (`/#bootstrap=<code>`), stripped immediately from browser history and exchanged for the existing `HttpOnly; SameSite=Strict` session cookie.
+- **Sysmon & Filesystem Watch UX:** Improved degraded-state messaging (`NOT INSTALLED (optional)`) with `blackspyre doctor sysmon` and added safe validated filesystem watch inspection/addition blocking bare drives and OS system roots.
+- **Post-v0.2 Roadmaps:** Added `docs/DESKTOP_APP_ROADMAP.md`, `docs/WINDOWS_SERVICE_ROADMAP.md`, `docs/ENTERPRISE_ROADMAP.md`, and `docs/MIGRATION_v0.1_to_v0.2.md`.
+- **Verification:** Manually acceptance-tested single-command `blackspyre start` UX on Windows alongside automated lifecycle/bootstrap tests (`103 passed, 1 skipped` backend; `9 passed` frontend).
+
+### Changed
+- `blackspyre api` now defaults `--token-key` to `api.auth_token_key` (`blackspyre_console_token`) instead of reusing `grpc.auth_token_key`.
+- `blackspyre setup-secrets` now provisions both distinct local credentials (`blackspyre_local_grpc_token` and `blackspyre_console_token`), reusing existing values unless `--rotate-grpc` or `--rotate-console` is specified.
+- `blackspyre preflight` now checks `secrets.console_token` and verifies `config.secret_separation`.
+
 ## [0.1.0] - 2026-12-30
 
 Initial public MVP / release-candidate baseline for BlackSpyre — a Windows-first, local-first adaptive cyber-defense platform.

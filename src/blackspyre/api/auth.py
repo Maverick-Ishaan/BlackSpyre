@@ -20,6 +20,13 @@ class AuthSession:
     expires_at_utc: datetime
 
 
+@dataclass
+class _BootstrapEntry:
+    code: str
+    expires_at_utc: datetime
+    consumed: bool = False
+
+
 class ConsoleAuthManager:
     """In-memory server-side session manager bound to a per-install console token."""
 
@@ -29,10 +36,51 @@ class ConsoleAuthManager:
         self._console_token = console_token
         self._ttl = timedelta(hours=max(1, session_ttl_hours))
         self._sessions: dict[str, AuthSession] = {}
+        self._bootstrap: _BootstrapEntry | None = None
         self._lock = threading.Lock()
 
     def verify_token(self, presented: str) -> bool:
         return hmac.compare_digest(presented.strip(), self._console_token)
+
+    def register_bootstrap_code(self, code: str, *, ttl_seconds: int = 60) -> datetime:
+        """Register a single-use short-lived bootstrap code for localhost browser launch."""
+        cleaned = code.strip()
+        if len(cleaned) < 16:
+            raise ValueError("Bootstrap code must be at least 16 characters.")
+        expires = datetime.now(UTC) + timedelta(seconds=max(5, min(ttl_seconds, 300)))
+        with self._lock:
+            self._bootstrap = _BootstrapEntry(code=cleaned, expires_at_utc=expires, consumed=False)
+        return expires
+
+    def consume_bootstrap_code(self, presented: str) -> AuthSession | None:
+        """Atomically verify, consume, and exchange a one-time bootstrap code for a session.
+
+        Returns None on missing, mismatched, expired, or already-consumed codes.
+        """
+        cleaned = presented.strip()
+        if not cleaned:
+            return None
+        now = datetime.now(UTC)
+        with self._lock:
+            entry = self._bootstrap
+            if entry is None or entry.consumed:
+                return None
+            if entry.expires_at_utc <= now:
+                self._bootstrap = None
+                return None
+            if not hmac.compare_digest(cleaned, entry.code):
+                return None
+            entry.consumed = True
+            self._bootstrap = None
+            self._purge_expired_locked(now)
+            sess = AuthSession(
+                session_id=secrets.token_urlsafe(32),
+                actor="local-analyst",
+                csrf_token=secrets.token_urlsafe(24),
+                expires_at_utc=now + self._ttl,
+            )
+            self._sessions[sess.session_id] = sess
+            return sess
 
     def create_session(self, *, actor: str = "local-analyst") -> AuthSession:
         now = datetime.now(UTC)

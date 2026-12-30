@@ -16,5 +16,6 @@ BlackSpyre **never** installs Sysmon or elevates privileges automatically. On ho
    ```
 5. Verify read-only access using:
    ```powershell
-   blackspyre preflight
+   blackspyre doctor sysmon
    ```
+   (or `blackspyre preflight`)

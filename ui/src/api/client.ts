@@ -103,6 +103,14 @@ export const api = {
     setCsrfToken(sess.csrf_token);
     return sess;
   },
+  bootstrapLogin: async (code: string) => {
+    const sess = await requestJson<SessionDTO>("/api/v1/auth/bootstrap", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    });
+    setCsrfToken(sess.csrf_token);
+    return sess;
+  },
   logout: async () => {
     const out = await requestJson<{ authenticated: boolean }>("/api/v1/auth/logout", {
       method: "POST",

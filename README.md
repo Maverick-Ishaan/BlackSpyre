@@ -105,15 +105,28 @@ See [SECURITY.md](SECURITY.md), [THREAT_MODEL.md](THREAT_MODEL.md), and [RESPONS
 - Node.js 22+ (`npm`)
 - Optional: Sysmon installed manually ([docs/SYSMON_SETUP.md](docs/SYSMON_SETUP.md)) for process, network, DNS, and registry enrichment
 
-### Install & Check
+### Install & Launch (v0.2.0 Local Experience)
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[grpc,windows,api,dev]"
 npm --prefix ui install
 npm --prefix ui run build
-.\.venv\Scripts\blackspyre.exe preflight
-.\.venv\Scripts\blackspyre.exe config-check
+.\.venv\Scripts\blackspyre.exe start
 ```
+
+`blackspyre start` runs preflight checks, provisions distinct DPAPI-backed local secrets on first run, starts separate Core, Sensor, and API processes, waits for health, opens the SOC Console via a short-lived one-time local bootstrap exchange, and cleanly shuts down on `Ctrl+C` (or `blackspyre stop`).
+
+Useful local lifecycle commands:
+```powershell
+.\.venv\Scripts\blackspyre.exe status          # human-readable (or --json)
+.\.venv\Scripts\blackspyre.exe doctor          # diagnostics & remediations
+.\.venv\Scripts\blackspyre.exe doctor sysmon   # optional Sysmon setup status
+.\.venv\Scripts\blackspyre.exe logs            # redacted recent logs
+.\.venv\Scripts\blackspyre.exe config show     # sanitized active config
+.\.venv\Scripts\blackspyre.exe stop            # coordinated clean shutdown
+```
+
+For manual developer/debugging startup of individual processes, see [docs/MIGRATION_v0.1_to_v0.2.md](docs/MIGRATION_v0.1_to_v0.2.md) and [docs/M0_DEVELOPMENT.md](docs/M0_DEVELOPMENT.md).
 
 ## Demo Mode
 
@@ -147,7 +160,7 @@ npm --prefix ui audit --audit-level=moderate
 
 *(Note: On Windows with Vitest 4.1.12, run `npm --prefix ui test` from an uppercase drive-letter path.)*
 
-Latest verified baseline: `89 passed, 1 skipped` (unprivileged Windows symlink creation), `9 passed` UI tests, `0` npm vulnerabilities, `0` broken Python requirements.
+Latest verified baseline: `103 passed, 1 skipped` (unprivileged Windows symlink creation), `9 passed` UI tests, `0` broken Python requirements (single-command `blackspyre start` manually verified on Windows).
 
 ## Performance
 
@@ -198,7 +211,11 @@ Planned post-MVP milestones (not yet implemented):
 | [LIMITATIONS.md](LIMITATIONS.md) | Honest MVP limitations & environment constraints |
 | [DEMO.md](DEMO.md) | Deterministic `LAB / REPLAY` demo walkthrough |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution & defensive-only policy |
-| [CHANGELOG.md](CHANGELOG.md) | Version history (`0.1.0`) |
+| [CHANGELOG.md](CHANGELOG.md) | Version history (`0.1.0`, `0.2.0` unreleased) |
+| [docs/MIGRATION_v0.1_to_v0.2.md](docs/MIGRATION_v0.1_to_v0.2.md) | Upgrading from `v0.1.0` to `blackspyre start` & manual startup |
+| [docs/DESKTOP_APP_ROADMAP.md](docs/DESKTOP_APP_ROADMAP.md) | Future Windows desktop shell evaluation (WebView2/.NET vs Tauri) |
+| [docs/WINDOWS_SERVICE_ROADMAP.md](docs/WINDOWS_SERVICE_ROADMAP.md) | Future Windows Service accounts, ACLs & DPAPI design |
+| [docs/ENTERPRISE_ROADMAP.md](docs/ENTERPRISE_ROADMAP.md) | Local `v0.2` vs future multi-endpoint enterprise architecture |
 | [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md) | Release notes |
 | [docs/releases/PUBLIC_RELEASE_CHECKLIST.md](docs/releases/PUBLIC_RELEASE_CHECKLIST.md) | Pre-publication checklist |
 | [docs/reports/M8_VERIFICATION_REPORT.md](docs/reports/M8_VERIFICATION_REPORT.md) | Verification baseline, performance & security audit |

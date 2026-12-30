@@ -43,6 +43,7 @@ class ApiConfig(BaseModel):
     bind_port: int = Field(default=8443, ge=1, le=65535)
     allow_non_loopback_bind: bool = False
     allowed_origins: list[str] = Field(default_factory=list)
+    auth_token_key: str = Field(default="blackspyre_console_token", min_length=1, max_length=128)
 
     @field_validator("allowed_origins")
     @classmethod
@@ -135,6 +136,10 @@ class CoreConfig(BaseModel):
         ):
             raise ValueError(
                 "ephemeral_dev secret provider is forbidden in staging/prod environments."
+            )
+        if self.api.auth_token_key == self.grpc.auth_token_key:
+            raise ValueError(
+                "api.auth_token_key and grpc.auth_token_key must be distinct logical secrets."
             )
         return self
 

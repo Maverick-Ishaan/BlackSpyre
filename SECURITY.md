@@ -4,7 +4,8 @@
 
 | Version | Status |
 | --- | --- |
-| `0.1.x` | Supported (MVP / research release candidate) |
+| `0.2.0-dev` | Active local productization branch |
+| `0.1.x` | Supported (frozen MVP release baseline) |
 | `< 0.1.0` | Unsupported |
 
 ## Reporting a Vulnerability
@@ -49,5 +50,14 @@ Out of scope:
   - React renders all telemetry, command lines, paths, and analyst notes as inert text (zero `dangerouslySetInnerHTML`, zero `localStorage` credentials).
   - XML rejects DTD/ENTITY; YAML uses `yaml.safe_load` with size caps and strict Pydantic `extra="forbid"`. Zero `eval()`, `exec()`, `pickle`, or `shell=True`.
   - Structured logs redact secret-like keys; evidence exports apply explicit `redaction-v1.0.0` (`x_redacted_fields`).
+
+### Local Console Auth Bootstrap Threat Model (`v0.2.0`)
+
+- **Separate Credentials:** `blackspyre_console_token` (`api.auth_token_key`) is strictly separate from `blackspyre_local_grpc_token` (`grpc.auth_token_key`). Both are cryptographically generated (`secrets.token_urlsafe(32)`) and stored via Windows DPAPI `SecretStore`. Config validation fails closed if both keys match.
+- **No Long-Lived Secret in URLs or `localStorage`:** `blackspyre start` generates an ephemeral 256-bit one-time bootstrap code in memory, delivers it to the API subprocess via an anonymous `stdin` pipe (never argv, env, disk, or logs), and opens `http://127.0.0.1:<port>/#bootstrap=<code>`.
+- **Fragment Isolation:** Placing the one-time code in the URL `#fragment` ensures it is never transmitted in HTTP GET lines, server access logs, or `Referer` headers. The SPA reads and immediately strips it via `history.replaceState` before sending `POST /api/v1/auth/bootstrap`.
+- **Short TTL & Replay Protection:** Bootstrap codes expire after 60 seconds and are atomically consumed on first valid exchange under a lock; replays and expired codes fail with `401 Unauthorized` and are audited without recording the code.
+- **Auth Remains Mandatory:** Localhost traffic is never exempt from authentication. Exchanging a valid bootstrap code issues the exact same `HttpOnly; SameSite=Strict` session cookie + `X-CSRF-Token` used by manual token login (`POST /api/v1/auth/login`).
+- **Residual Risk (Same-User Local Attacker):** A malicious process already running as the same OS user could observe browser launch URLs or read DPAPI secrets under that user context. Separating Core/Sensor into dedicated service accounts is addressed in [docs/WINDOWS_SERVICE_ROADMAP.md](docs/WINDOWS_SERVICE_ROADMAP.md).
 
 Never place real credentials, private keys, or sensitive personal data into deception directories, configs, or test fixtures.

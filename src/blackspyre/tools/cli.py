@@ -1,12 +1,14 @@
-"""Unified BlackSpyre M3 operator CLI (rules, graph, correlations, risk, replay)."""
+"""Unified BlackSpyre operator CLI (lifecycle, investigation, rules, replay, response)."""
 
 import argparse
 import json
-import secrets
 import signal
 import sys
 import threading
+from datetime import UTC, datetime
 from pathlib import Path
+
+import yaml
 
 from blackspyre.config.loader import load_yaml_config
 from blackspyre.config.models import CoreConfig, PolicyConfig, ScoringConfig, SensorConfig
@@ -57,10 +59,22 @@ from blackspyre.domain.response import ResponsePolicyConfig
 from blackspyre.harness.replay import replay_fixture_file
 from blackspyre.platform.logging import configure_logging
 from blackspyre.platform.secret_factory import build_secret_store
+from blackspyre.sensor.adapters.filesystem import validate_user_watch_directory
 from blackspyre.sensor.runtime import SensorRuntime
 from blackspyre.tools import codegen_proto
 from blackspyre.tools.dev_orchestrator import run_dev_orchestration
 from blackspyre.tools.preflight import CheckStatus, format_preflight_report, run_preflight
+from blackspyre.tools.supervisor import (
+    LocalSupervisor,
+    StartOptions,
+    collect_runtime_status,
+    ensure_local_secrets,
+    format_doctor_report,
+    format_status_report,
+    read_component_logs,
+    request_stop,
+    run_doctor,
+)
 
 
 def _db_path_from_core_config(config_path: Path) -> Path:
@@ -88,17 +102,33 @@ def _cmd_config_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _install_stop_signals(callback: object) -> None:
+    def _handler(*_args: object) -> None:
+        if callable(callback):
+            callback()
+
+    signal.signal(signal.SIGINT, _handler)
+    signal.signal(signal.SIGTERM, _handler)
+    sigbreak = getattr(signal, "SIGBREAK", None)
+    if sigbreak is not None:
+        signal.signal(sigbreak, _handler)
+
+
 def _cmd_setup_secrets(args: argparse.Namespace) -> int:
     core_cfg = load_yaml_config(args.core_config, CoreConfig).model
     sensor_cfg = load_yaml_config(args.sensor_config, SensorConfig).model
-    core_store = build_secret_store(core_cfg.secrets, environment=core_cfg.environment)
-    sensor_store = build_secret_store(sensor_cfg.secrets, environment=sensor_cfg.environment)
-    token = secrets.token_urlsafe(32)
-    core_store.set_secret(core_cfg.grpc.auth_token_key, token)
-    sensor_store.set_secret(sensor_cfg.transport.auth_token_key, token)
+    report = ensure_local_secrets(
+        core_cfg,
+        sensor_cfg,
+        rotate_grpc=bool(getattr(args, "rotate_grpc", False)),
+        rotate_console=bool(getattr(args, "rotate_console", False)),
+    )
+    grpc_state = "generated/rotated" if report.grpc_created else "reused existing"
+    console_state = "generated/rotated" if report.console_created else "reused existing"
     print(
-        f"OK: Generated and stored local gRPC credential '{core_cfg.grpc.auth_token_key}' "
-        f"via '{core_store.provider_name}' (value not displayed)."
+        f"OK: Local gRPC credential '{report.grpc_key}' ({grpc_state}) and "
+        f"console credential '{report.console_key}' ({console_state}) managed via "
+        f"'{report.provider_name}' (values not displayed)."
     )
     return 0
 
@@ -122,8 +152,7 @@ def _cmd_core(args: argparse.Namespace) -> int:
         correlation_rule_dirs=corr_dirs,
     )
     stop_event = threading.Event()
-    signal.signal(signal.SIGINT, lambda *_: stop_event.set())
-    signal.signal(signal.SIGTERM, lambda *_: stop_event.set())
+    _install_stop_signals(stop_event.set)
     runtime.run_forever(stop_event)
     return 0
 
@@ -140,11 +169,11 @@ def _cmd_sensor(args: argparse.Namespace) -> int:
     token = store.get_secret(cfg.transport.auth_token_key)
     runtime = SensorRuntime(cfg, auth_token=token)
     stop_event = threading.Event()
-    signal.signal(signal.SIGINT, lambda *_: stop_event.set())
-    signal.signal(signal.SIGTERM, lambda *_: stop_event.set())
+    _install_stop_signals(stop_event.set)
     runtime.start()
     try:
-        stop_event.wait()
+        while not stop_event.is_set():
+            stop_event.wait(0.2)
     finally:
         runtime.stop()
     return 0
@@ -565,8 +594,14 @@ def _cmd_api(args: argparse.Namespace) -> int:
     scoring_cfg = load_yaml_config(args.scoring_config, ScoringConfig).model
     db_path = args.db or (Path(cfg.storage.data_dir) / cfg.storage.sqlite_filename)
     store = build_secret_store(cfg.secrets, environment=cfg.environment)
-    token_key = args.token_key or cfg.grpc.auth_token_key
+    token_key = args.token_key or cfg.api.auth_token_key
     token = store.get_secret(token_key)
+
+    bootstrap_code: str | None = None
+    if getattr(args, "bootstrap_stdin", False):
+        raw_line = sys.stdin.readline().strip()
+        if raw_line:
+            bootstrap_code = raw_line
 
     db = SqliteDatabase(db_path, wal_mode=cfg.storage.wal_mode)
     writer = SqliteSingleWriter(db, batch_size=cfg.storage.writer_batch_size)
@@ -581,13 +616,177 @@ def _cmd_api(args: argparse.Namespace) -> int:
             rule_dirs=[Path(d) for d in args.rules_dir] if args.rules_dir else None,
             corr_rule_dirs=[Path(d) for d in args.corr_rules_dir] if args.corr_rules_dir else None,
         )
+        if bootstrap_code is not None:
+            state.auth.register_bootstrap_code(
+                bootstrap_code,
+                ttl_seconds=int(getattr(args, "bootstrap_ttl", 60)),
+            )
+            bootstrap_code = None
         state.graph_store.reconstruct_from_repository()
         ui_dir = Path(args.ui_dist) if args.ui_dist else Path("ui/dist")
         app = create_app(state, ui_dist_dir=ui_dir if ui_dir.is_dir() else None)
-        uvicorn.run(app, host=cfg.api.bind_host, port=cfg.api.bind_port, log_level="warning")
+        uv_cfg = uvicorn.Config(
+            app,
+            host=cfg.api.bind_host,
+            port=cfg.api.bind_port,
+            log_level="warning",
+        )
+        server = uvicorn.Server(uv_cfg)
+
+        def _trigger_exit() -> None:
+            server.should_exit = True
+
+        _install_stop_signals(_trigger_exit)
+        server.run()
     finally:
         writer.stop()
+        db.checkpoint_wal()
     return 0
+
+
+def _cmd_start(args: argparse.Namespace) -> int:
+    opts = StartOptions(
+        config_dir=args.config_dir,
+        open_browser=not args.no_browser,
+        verbose=bool(args.verbose),
+        max_restarts=int(args.max_restarts),
+        ui_dist=args.ui_dist,
+        rules_dirs=tuple(Path(d) for d in args.rules_dir),
+        corr_rules_dirs=tuple(Path(d) for d in args.corr_rules_dir),
+    )
+    return LocalSupervisor(opts).run()
+
+
+def _cmd_stop(args: argparse.Namespace) -> int:
+    return request_stop(timeout_s=float(args.timeout))
+
+
+def _cmd_restart(args: argparse.Namespace) -> int:
+    stop_rc = request_stop(timeout_s=float(args.timeout))
+    if stop_rc != 0:
+        return stop_rc
+    return _cmd_start(args)
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    snapshot = collect_runtime_status(config_dir=args.config_dir)
+    print(format_status_report(snapshot, as_json=bool(args.json)))
+    return 0
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    items, has_fail = run_doctor(topic=args.topic, config_dir=args.config_dir)
+    print(format_doctor_report(items, as_json=bool(args.json)))
+    return 1 if has_fail else 0
+
+
+def _cmd_logs(args: argparse.Namespace) -> int:
+    print(
+        read_component_logs(component=args.component, lines=args.lines, config_dir=args.config_dir)
+    )
+    return 0
+
+
+def _cmd_config(args: argparse.Namespace) -> int:
+    if args.cfg_cmd == "show":
+        cfg_dir: Path = args.config_dir
+        core = load_yaml_config(cfg_dir / "core.yaml", CoreConfig).model
+        sensor = load_yaml_config(cfg_dir / "sensor.yaml", SensorConfig).model
+        policy = load_yaml_config(cfg_dir / "policy.yaml", PolicyConfig).model
+        sanitized = {
+            "endpoint_id": core.endpoint_id,
+            "environment": core.environment,
+            "api": {
+                "bind_host": core.api.bind_host,
+                "bind_port": core.api.bind_port,
+                "auth_token_key": core.api.auth_token_key,
+            },
+            "grpc": {
+                "bind_host": core.grpc.bind_host,
+                "bind_port": core.grpc.bind_port,
+                "auth_token_key": core.grpc.auth_token_key,
+            },
+            "secrets_provider": core.secrets.provider,
+            "storage": {
+                "data_dir": core.storage.data_dir,
+                "sqlite_filename": core.storage.sqlite_filename,
+                "evidence_export_dir": core.storage.evidence_export_dir,
+            },
+            "sensor": {
+                "sensor_id": sensor.sensor_id,
+                "enable_sysmon": sensor.collectors.enable_sysmon,
+                "enable_winevent": sensor.collectors.enable_winevent,
+                "winevent_channels": list(sensor.collectors.winevent_channels),
+                "enable_filesystem": sensor.collectors.enable_filesystem,
+                "watched_directories": list(sensor.collectors.watched_directories),
+                "spool_dir": sensor.spool.spool_dir,
+            },
+            "response_mode": (
+                "SIMULATE_ONLY" if policy.default_mode == "SIMULATE" else policy.default_mode
+            ),
+        }
+        if args.json:
+            print(json.dumps(sanitized, indent=2))
+        else:
+            print(yaml.safe_dump(sanitized, sort_keys=False).rstrip())
+        return 0
+
+    if args.cfg_cmd == "filesystem":
+        sensor_path: Path = args.sensor_config
+        sensor_cfg = load_yaml_config(sensor_path, SensorConfig).model
+        dirs = list(sensor_cfg.collectors.watched_directories)
+        if args.fs_cmd == "list":
+            if not dirs:
+                print(
+                    "No filesystem watch directories configured (safe scoped default).\n"
+                    "Use `blackspyre config filesystem add <directory> --yes` to add a scoped "
+                    "non-system directory."
+                )
+            else:
+                for d in dirs:
+                    print(f"- {d}")
+            return 0
+        if args.fs_cmd == "add":
+            ok, msg = validate_user_watch_directory(args.directory)
+            if not ok:
+                print(f"ERROR: {msg}", file=sys.stderr)
+                return 1
+            resolved = str(Path(args.directory).resolve())
+            if resolved in {str(Path(d).resolve()) for d in dirs}:
+                print(f"Directory already configured: {resolved}")
+                return 0
+            if not args.yes:
+                print(
+                    f"Validated directory: {resolved}\n"
+                    "Re-run with --yes to update sensor configuration (no recursive whole-drive "
+                    "watching).",
+                    file=sys.stderr,
+                )
+                return 2
+            raw_data = yaml.safe_load(sensor_path.read_text(encoding="utf-8"))
+            if not isinstance(raw_data, dict):
+                print("ERROR: Invalid sensor YAML structure.", file=sys.stderr)
+                return 1
+            raw_collectors = raw_data.setdefault("collectors", {})
+            raw_collectors.setdefault("watched_directories", []).append(resolved)
+            tmp = sensor_path.with_suffix(".yaml.tmp")
+            tmp.write_text(yaml.safe_dump(raw_data, sort_keys=False), encoding="utf-8")
+            # Re-validate schema before replacing.
+            load_yaml_config(tmp, SensorConfig)
+            tmp.replace(sensor_path)
+            audit_path = Path(sensor_cfg.logging.log_dir) / "config_audit.jsonl"
+            audit_path.parent.mkdir(parents=True, exist_ok=True)
+            audit_entry = {
+                "timestamp_utc": datetime.now(UTC).isoformat(),
+                "action": "config.filesystem.add",
+                "target": resolved,
+                "config_path": str(sensor_path),
+            }
+            with audit_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(audit_entry, sort_keys=True) + "\n")
+            print(f"Added scoped watch directory: {resolved}")
+            return 0
+    return 1
 
 
 def _cmd_deception(args: argparse.Namespace) -> int:
@@ -881,6 +1080,7 @@ def _cmd_response(args: argparse.Namespace) -> int:
 
 def _cmd_demo(args: argparse.Namespace) -> int:
     """Safe one-command LAB_REPLAY + SIMULATION ONLY portfolio demo (isolated temp DB)."""
+    import secrets
     import shutil
     import tempfile
 
@@ -996,8 +1196,69 @@ def _cmd_dev(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="blackspyre", description="BlackSpyre M3 operator CLI.")
+    parser = argparse.ArgumentParser(prog="blackspyre", description="BlackSpyre operator CLI.")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_start = sub.add_parser(
+        "start", help="Start BlackSpyre locally (Core, Sensor, API) under supervisor."
+    )
+    p_start.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_start.add_argument("--no-browser", action="store_true")
+    p_start.add_argument("--verbose", action="store_true")
+    p_start.add_argument("--max-restarts", type=int, default=0)
+    p_start.add_argument("--ui-dist", type=Path, default=Path("ui/dist"))
+    p_start.add_argument("--rules-dir", action="append", default=[])
+    p_start.add_argument("--corr-rules-dir", action="append", default=[])
+    p_start.set_defaults(func=_cmd_start)
+
+    p_stop = sub.add_parser("stop", help="Stop supervised local BlackSpyre processes cleanly.")
+    p_stop.add_argument("--timeout", type=float, default=15.0)
+    p_stop.set_defaults(func=_cmd_stop)
+
+    p_restart = sub.add_parser("restart", help="Restart local BlackSpyre cleanly.")
+    p_restart.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_restart.add_argument("--no-browser", action="store_true")
+    p_restart.add_argument("--verbose", action="store_true")
+    p_restart.add_argument("--max-restarts", type=int, default=0)
+    p_restart.add_argument("--timeout", type=float, default=15.0)
+    p_restart.add_argument("--ui-dist", type=Path, default=Path("ui/dist"))
+    p_restart.add_argument("--rules-dir", action="append", default=[])
+    p_restart.add_argument("--corr-rules-dir", action="append", default=[])
+    p_restart.set_defaults(func=_cmd_restart)
+
+    p_status = sub.add_parser(
+        "status", help="Show local BlackSpyre component and telemetry status."
+    )
+    p_status.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_status.add_argument("--json", action="store_true")
+    p_status.set_defaults(func=_cmd_status)
+
+    p_doc = sub.add_parser("doctor", help="Run diagnostic checks with remediation guidance.")
+    p_doc.add_argument("topic", nargs="?", choices=["sysmon"], default=None)
+    p_doc.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_doc.add_argument("--json", action="store_true")
+    p_doc.set_defaults(func=_cmd_doctor)
+
+    p_logs = sub.add_parser("logs", help="View redacted tail of local BlackSpyre logs.")
+    p_logs.add_argument("--component", choices=["all", "core", "sensor", "api"], default="all")
+    p_logs.add_argument("--lines", type=int, default=40)
+    p_logs.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_logs.set_defaults(func=_cmd_logs)
+
+    p_cfg_cli = sub.add_parser("config", help="Inspect or safely adjust local configuration.")
+    cfg_sub = p_cfg_cli.add_subparsers(dest="cfg_cmd", required=True)
+    p_cfg_show = cfg_sub.add_parser("show", help="Print sanitized active configuration.")
+    p_cfg_show.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_cfg_show.add_argument("--json", action="store_true")
+    p_cfg_show.set_defaults(func=_cmd_config)
+    p_cfg_fs = cfg_sub.add_parser("filesystem", help="Manage scoped filesystem watch directories.")
+    p_cfg_fs.add_argument("--sensor-config", type=Path, default=Path("config/default/sensor.yaml"))
+    fs_sub = p_cfg_fs.add_subparsers(dest="fs_cmd", required=True)
+    fs_sub.add_parser("list").set_defaults(func=_cmd_config)
+    p_fs_add = fs_sub.add_parser("add")
+    p_fs_add.add_argument("directory")
+    p_fs_add.add_argument("--yes", action="store_true")
+    p_fs_add.set_defaults(func=_cmd_config)
 
     p_pre = sub.add_parser("preflight", help="Run read-only prerequisite & ACL checks.")
     p_pre.add_argument("--config-dir", type=Path, default=Path("config/default"))
@@ -1008,9 +1269,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_cfg.add_argument("--config-dir", type=Path, default=Path("config/default"))
     p_cfg.set_defaults(func=_cmd_config_check)
 
-    p_sec = sub.add_parser("setup-secrets", help="Generate local gRPC token via SecretStore.")
+    p_sec = sub.add_parser(
+        "setup-secrets", help="Provision distinct gRPC & console tokens via SecretStore."
+    )
     p_sec.add_argument("--core-config", type=Path, default=Path("config/default/core.yaml"))
     p_sec.add_argument("--sensor-config", type=Path, default=Path("config/default/sensor.yaml"))
+    p_sec.add_argument("--rotate-grpc", action="store_true")
+    p_sec.add_argument("--rotate-console", action="store_true")
     p_sec.set_defaults(func=_cmd_setup_secrets)
 
     p_core = sub.add_parser("core", help="Run BlackSpyre Core ingestion, detection, graph & risk.")
@@ -1165,6 +1430,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_api.add_argument("--db", type=Path, default=None)
     p_api.add_argument("--token-key", default=None)
     p_api.add_argument("--ui-dist", default="ui/dist")
+    p_api.add_argument("--bootstrap-stdin", action="store_true")
+    p_api.add_argument("--bootstrap-ttl", type=int, default=60)
     p_api.add_argument("--rules-dir", action="append", default=[])
     p_api.add_argument("--corr-rules-dir", action="append", default=[])
     p_api.set_defaults(func=_cmd_api)

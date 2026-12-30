@@ -181,6 +181,7 @@ def check_secret_store_and_credentials(
                 )
             )
             token_key = core_cfg.grpc.auth_token_key
+            console_key = core_cfg.api.auth_token_key
             if core_store.exists(token_key):
                 results.append(
                     PreflightResult(
@@ -196,7 +197,28 @@ def check_secret_store_and_credentials(
                         status=CheckStatus.WARN,
                         message=f"Local gRPC credential '{token_key}' not generated yet.",
                         remediation=(
-                            "Run `blackspyre setup-secrets` before starting live Core/Sensor."
+                            "Run `blackspyre start` (auto-provisions local secrets) or "
+                            "`blackspyre setup-secrets`."
+                        ),
+                    )
+                )
+            if core_store.exists(console_key):
+                results.append(
+                    PreflightResult(
+                        check_id="secrets.console_token",
+                        status=CheckStatus.PASS,
+                        message=(f"Console credential '{console_key}' exists in Core SecretStore."),
+                    )
+                )
+            else:
+                results.append(
+                    PreflightResult(
+                        check_id="secrets.console_token",
+                        status=CheckStatus.WARN,
+                        message=f"Console credential '{console_key}' not generated yet.",
+                        remediation=(
+                            "Run `blackspyre start` (auto-provisions local secrets) or "
+                            "`blackspyre setup-secrets`."
                         ),
                     )
                 )
@@ -222,6 +244,18 @@ def check_secret_store_and_credentials(
             )
         )
 
+    if core_cfg.api.auth_token_key == core_cfg.grpc.auth_token_key:
+        results.append(
+            PreflightResult(
+                check_id="config.secret_separation",
+                status=CheckStatus.FAIL,
+                message="API console auth_token_key must not reuse gRPC auth_token_key.",
+                remediation=(
+                    "Set api.auth_token_key to 'blackspyre_console_token' and keep "
+                    "grpc.auth_token_key distinct."
+                ),
+            )
+        )
     if core_cfg.grpc.auth_token_key != sensor_cfg.transport.auth_token_key:
         results.append(
             PreflightResult(

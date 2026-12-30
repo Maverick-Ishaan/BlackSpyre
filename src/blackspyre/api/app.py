@@ -32,6 +32,7 @@ from blackspyre.api.dto import (
     AuditChainRecordDTO,
     AuditPageDTO,
     AuditRecordDTO,
+    BootstrapRequest,
     BundleVerificationDTO,
     CircuitBreakerDTO,
     CorrelationDTO,
@@ -519,6 +520,47 @@ def create_app(
                 "resource": "/api/v1/auth/login",
                 "outcome": "ALLOWED",
                 "detail": {},
+            }
+        )
+        return SessionResponse(
+            authenticated=True,
+            actor=sess.actor,
+            csrf_token=sess.csrf_token,
+            expires_at_utc=sess.expires_at_utc.isoformat(),
+        )
+
+    @app.post("/api/v1/auth/bootstrap", response_model=SessionResponse, tags=["auth"])
+    def bootstrap_login(body: BootstrapRequest, response: Response) -> SessionResponse:
+        sess = state.auth.consume_bootstrap_code(body.code)
+        if sess is None:
+            state.audit_repo.append(
+                {
+                    "actor": "anonymous",
+                    "action": "console.bootstrap_login",
+                    "resource": "/api/v1/auth/bootstrap",
+                    "outcome": "DENIED",
+                    "detail": {"reason": "invalid_expired_or_replayed_code"},
+                }
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Bootstrap code is invalid, expired, or already used.",
+            )
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=sess.session_id,
+            httponly=True,
+            samesite="strict",
+            secure=False,  # Localhost 127.0.0.1 HTTP only; enable Secure under TLS.
+            path="/",
+        )
+        state.audit_repo.append(
+            {
+                "actor": sess.actor,
+                "action": "console.bootstrap_login",
+                "resource": "/api/v1/auth/bootstrap",
+                "outcome": "ALLOWED",
+                "detail": {"method": "one_time_bootstrap"},
             }
         )
         return SessionResponse(

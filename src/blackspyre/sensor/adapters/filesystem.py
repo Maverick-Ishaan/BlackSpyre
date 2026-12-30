@@ -37,6 +37,44 @@ def is_safe_watch_directory(raw_path: str) -> tuple[bool, str]:
     return True, f"Valid scoped watch directory: {target}"
 
 
+def validate_user_watch_directory(raw_path: str) -> tuple[bool, str]:
+    """Strict validation for user-added filesystem watch directories.
+
+    Rejects bare drive roots, missing paths, and OS system directories to prevent
+    accidental whole-drive or sensitive system surveillance.
+    """
+    ok, msg = is_safe_watch_directory(raw_path)
+    if not ok:
+        return False, msg
+    target = Path(raw_path).resolve()
+    norm = str(target).lower().rstrip("\\/")
+    blocked_prefixes = (
+        "c:\\windows",
+        "c:\\program files",
+        "c:\\program files (x86)",
+        "c:\\programdata",
+        "c:\\system volume information",
+        "c:\\$recycle.bin",
+        "/etc",
+        "/bin",
+        "/sbin",
+        "/usr",
+        "/var",
+        "/proc",
+        "/sys",
+        "/dev",
+    )
+    for prefix in blocked_prefixes:
+        if norm == prefix or norm.startswith(prefix + "\\") or norm.startswith(prefix + "/"):
+            return False, f"Refusing to watch protected system directory: {target}"
+    # Also reject top-level user drive root like C:\Users directly.
+    if norm == "c:\\users":
+        return False, (
+            f"Refusing to watch entire '{target}' root; choose a specific scoped subdirectory."
+        )
+    return True, f"Validated scoped watch directory: {target}"
+
+
 class FileSystemWatcherCollector:
     """Monitors explicitly configured directories using Windows ReadDirectoryChangesW."""
 

@@ -574,3 +574,21 @@ class SqliteDatabase:
             return str(row[0]) if row else ""
         finally:
             conn.close()
+
+    def checkpoint_wal(self) -> tuple[int, int, int] | None:
+        """Perform a clean WAL checkpoint during graceful shutdown.
+
+        Returns ``(busy, log_frames, checkpointed_frames)`` or ``None`` if unavailable.
+        """
+        if not self._wal_mode or not self._db_path.is_file():
+            return None
+        conn = sqlite3.connect(str(self._db_path), timeout=5.0, isolation_level=None)
+        try:
+            row = conn.execute("PRAGMA wal_checkpoint(PASSIVE);").fetchone()
+            if row is None:
+                return None
+            return (int(row[0]), int(row[1]), int(row[2]))
+        except sqlite3.Error:
+            return None
+        finally:
+            conn.close()

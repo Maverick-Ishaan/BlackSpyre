@@ -33,9 +33,10 @@ export function LoginView({
           </div>
         </div>
         <p style={{ margin: 0, color: "var(--bs-text-2)", fontSize: 12 }}>
-          Enter your local BlackSpyre console credential. Authentication sets an HttpOnly,
-          SameSite=Strict session cookie on 127.0.0.1. No credentials are stored in frontend source
-          or localStorage.
+          Run <code>blackspyre start</code> for automatic one-time browser sign-in, or enter your
+          dedicated local console credential (<code>blackspyre_console_token</code>). Authentication
+          sets an HttpOnly, SameSite=Strict session cookie on 127.0.0.1. No credentials are stored
+          in frontend source or localStorage.
         </p>
         {error ? (
           <div className="bs-alert bs-alert-error" role="alert">

@@ -299,11 +299,13 @@ class CoreRuntime:
     def stop(self) -> None:
         self._grpc.stop()
         self._writer.stop()
-        _logger.info("BlackSpyre Core M1 runtime stopped.")
+        self._db.checkpoint_wal()
+        _logger.info("BlackSpyre Core runtime stopped.")
 
     def run_forever(self, stop_event: threading.Event) -> None:
         self.start()
         try:
-            stop_event.wait()
+            while not stop_event.is_set():
+                stop_event.wait(0.2)
         finally:
             self.stop()

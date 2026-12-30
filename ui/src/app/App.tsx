@@ -97,6 +97,30 @@ export function App() {
   const lastMessageRef = useRef<number>(0);
 
   useEffect(() => {
+    const hash = window.location.hash;
+    const prefix = "#bootstrap=";
+    if (hash.startsWith(prefix)) {
+      const code = decodeURIComponent(hash.slice(prefix.length)).trim();
+      // Immediately clear the one-time code from the URL fragment / history.
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      if (code) {
+        void api
+          .bootstrapLogin(code)
+          .then((s) => {
+            setSession(s);
+            setLoginError(null);
+          })
+          .catch(() => {
+            setSession(null);
+            setLoginError(
+              "One-time launch session expired or was already used. Enter your local console " +
+                "credential or restart BlackSpyre.",
+            );
+          })
+          .finally(() => setAuthChecked(true));
+        return;
+      }
+    }
     void api
       .getSession()
       .then((s) => {
