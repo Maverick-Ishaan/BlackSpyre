@@ -934,9 +934,20 @@ def create_app(
             ),
         ]
         has_fail = any(i.status == "FAIL" for i in items)
-        has_warn = any(i.status == "WARN" for i in items)
-        overall = "ERROR" if has_fail else ("ATTENTION" if has_warn else "GOOD")
-        headline = "Everything looks good." if overall == "GOOD" else "BlackSpyre needs attention."
+        required_warn = any(i.status == "WARN" and i.check_id != "sysmon" for i in items)
+        sysmon_warn = any(i.status == "WARN" and i.check_id == "sysmon" for i in items)
+        if has_fail:
+            overall = "ERROR"
+            headline = "BlackSpyre needs attention."
+        elif required_warn:
+            overall = "ATTENTION"
+            headline = "BlackSpyre needs attention."
+        elif sysmon_warn:
+            overall = "LIMITED"
+            headline = "BlackSpyre is healthy with limited visibility."
+        else:
+            overall = "GOOD"
+            headline = "Everything looks good."
         return DiagnosticsResponseDTO(
             overall_status=overall,
             headline=headline,

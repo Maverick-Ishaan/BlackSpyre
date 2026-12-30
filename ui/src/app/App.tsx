@@ -97,7 +97,7 @@ export function App() {
   const [appMode, setAppMode] = useState<AppMode>("protection");
   const [pcTab, setPcTab] = useState<ProtectionTabId>("protection");
   const [activeTab, setActiveTab] = useState<TabId>("overview");
-  const [origin, setOrigin] = useState<OriginFilter>("ALL");
+  const [origin, setOrigin] = useState<OriginFilter>("LIVE");
   const [connState, setConnState] = useState<ConnectionState>("OFFLINE");
   const [refreshSignal, setRefreshSignal] = useState(0);
 

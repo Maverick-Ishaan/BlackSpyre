@@ -646,9 +646,11 @@ def _cmd_api(args: argparse.Namespace) -> int:
 
 
 def _cmd_start(args: argparse.Namespace) -> int:
+    emit_bs = bool(getattr(args, "bootstrap_stdout", False))
     opts = StartOptions(
         config_dir=args.config_dir,
-        open_browser=not args.no_browser,
+        open_browser=False if emit_bs else (not args.no_browser),
+        emit_bootstrap_stdout=emit_bs,
         verbose=bool(args.verbose),
         max_restarts=int(args.max_restarts),
         ui_dist=args.ui_dist,
@@ -1218,6 +1220,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_start.add_argument("--config-dir", type=Path, default=Path("config/default"))
     p_start.add_argument("--no-browser", action="store_true")
+    p_start.add_argument(
+        "--bootstrap-stdout",
+        action="store_true",
+        help="Emit one-time loopback #bootstrap URL on stdout pipe for native desktop shell.",
+    )
     p_start.add_argument("--verbose", action="store_true")
     p_start.add_argument("--max-restarts", type=int, default=0)
     p_start.add_argument("--ui-dist", type=Path, default=Path("ui/dist"))

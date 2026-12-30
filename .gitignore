@@ -24,6 +24,13 @@ ui/.eslintcache
 ui/*.tsbuildinfo
 *.log
 
+# Native Desktop Shell (.NET / WebView2 / portable test packages)
+desktop/**/bin/
+desktop/**/obj/
+desktop/**/publish/
+*.WebView2/
+BlackSpyre-*-test/
+
 # BlackSpyre runtime data, telemetry, deception & forensic exports (never commit)
 /runtime/
 /spool/

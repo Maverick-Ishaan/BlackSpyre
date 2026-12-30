@@ -260,6 +260,12 @@ def test_protection_apis_auth_csrf_live_isolation_and_watch_dirs(tmp_path: Path)
         assert login.status_code == 200
         csrf = login.json()["csrf_token"]
 
+        # Diagnostics reports ATTENTION when no heartbeat exists yet (required check WARN).
+        diag_no_hb = client.get("/api/v1/protection/diagnostics")
+        assert diag_no_hb.status_code == 200
+        assert diag_no_hb.json()["overall_status"] == "ATTENTION"
+        assert diag_no_hb.json()["headline"] == "BlackSpyre needs attention."
+
         # Record a fresh LIVE heartbeat.
         state.sensor_repo.record_heartbeat(
             {
@@ -287,10 +293,13 @@ def test_protection_apis_auth_csrf_live_isolation_and_watch_dirs(tmp_path: Path)
         assert body["today"]["actions_required"] == 0
         assert body["first_run"] is True
 
-        # Diagnostics works calmly.
+        # Diagnostics is calm LIMITED when every required check passes and only Sysmon is absent.
         diag = client.get("/api/v1/protection/diagnostics")
         assert diag.status_code == 200
-        assert diag.json()["headline"] == "BlackSpyre needs attention."
+        assert diag.json()["overall_status"] == "LIMITED"
+        assert diag.json()["headline"] == "BlackSpyre is healthy with limited visibility."
+        sysmon_item = next(i for i in diag.json()["items"] if i["check_id"] == "sysmon")
+        assert sysmon_item["status"] == "WARN"
 
         # Update settings requires CSRF.
         assert (

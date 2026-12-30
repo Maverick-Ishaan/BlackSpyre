@@ -8,10 +8,24 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>BlackSpyre</AssemblyName>
     <RootNamespace>BlackSpyre.Shell</RootNamespace>
+    <ApplicationIcon>assets\blackspyre.ico</ApplicationIcon>
+    <Product>BlackSpyre</Product>
+    <Description>Adaptive Cyber Defense Platform</Description>
+    <Authors>Ishaan Singh</Authors>
+    <Company>Ishaan Singh</Company>
+    <Copyright>Copyright 2026 Ishaan Singh</Copyright>
     <Version>0.3.0</Version>
+    <AssemblyVersion>0.3.0.0</AssemblyVersion>
+    <FileVersion>0.3.0.0</FileVersion>
+    <InformationalVersion>0.3.0</InformationalVersion>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <Content Include="assets\blackspyre.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 </Project>

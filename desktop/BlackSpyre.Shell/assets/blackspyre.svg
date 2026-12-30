@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="BlackSpyre">
+  <rect x="8" y="8" width="240" height="240" rx="36" fill="#0b0e14" stroke="#344866" stroke-width="11"/>
+  <polygon points="128,36 56,141 128,220 128,161 92,220" fill="#5b9bd5"/>
+  <polygon points="128,36 200,141 128,220 128,161 164,220" fill="#2f9e84"/>
+  <polygon points="128,110 146,131 128,151 110,131" fill="#e6edf3"/>
+</svg>

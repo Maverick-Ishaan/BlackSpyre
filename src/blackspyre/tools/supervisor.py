@@ -150,6 +150,7 @@ class StartOptions:
     config_dir: Path = Path("config/default")
     base_dir: Path = Path(".")
     open_browser: bool = True
+    emit_bootstrap_stdout: bool = False
     verbose: bool = False
     max_restarts: int = 0
     core_ready_timeout_s: float = 20.0
@@ -915,9 +916,15 @@ class LocalSupervisor:
             self._emit(f"\nSOC Console:\n{api_url}")
             self._emit(f"\nMode:\n{response_mode}")
 
-            # 9. Open OS default browser ONLY after API health is verified.
-            if self._opts.open_browser:
-                launch_url = f"{api_url}/#bootstrap={bootstrap_code}"
+            # 9. Emit one-time bootstrap URL to native shell pipe or open default browser.
+            launch_url = f"{api_url}/#bootstrap={bootstrap_code}"
+            if self._opts.emit_bootstrap_stdout:
+                if core_cfg.api.bind_host not in {"127.0.0.1", "localhost", "::1"}:
+                    self._emit_err("Refusing to emit bootstrap URL for non-loopback API bind.")
+                    self.shutdown_all(final_state=SupervisorStateName.FAILED)
+                    return 1
+                self._emit(f"BLACKSPYRE_BOOTSTRAP_URL={launch_url}")
+            elif self._opts.open_browser:
                 try:
                     self._browser_open(launch_url)
                 except Exception:
