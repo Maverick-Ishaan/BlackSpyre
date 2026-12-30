@@ -1,4 +1,29 @@
-# Enforce deterministic LF line endings for generated Protobuf stubs so
-# byte-for-byte drift checks (`codegen_proto --check`) match across OSes
-# regardless of local Git `core.autocrlf` settings.
+# Enforce deterministic LF line endings across all platforms so formatting,
+# contract, and drift checks match regardless of local Git `core.autocrlf`.
+* text=auto
+
+*.py text eol=lf
+*.pyi text eol=lf
+*.proto text eol=lf
+*.toml text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+*.jsonl text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.jsx text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+
+# Generated Protobuf stubs (explicit rule for clarity)
 src/blackspyre/contracts/proto/** text eol=lf
+
+# Binary assets (never apply newline conversion)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
