@@ -1,0 +1,31 @@
+schema_version: "1.0.0"
+rule_id: "bs.corr.proc_registry_persistence"
+version: "1.0.0"
+name: "Encoded PowerShell lineage followed by Run-key registry modification"
+description: "Correlates an encoded PowerShell indicator followed within 120 seconds by a Run/RunOnce registry modification in the same process lineage."
+enabled: true
+kind: "sequence"
+window_seconds: 120
+require_same_endpoint: true
+require_distinct_behavior_classes: 2
+max_buffer_events: 256
+max_graph_depth: 4
+severity: "high"
+confidence: "medium"
+mitre_attack:
+  - tactic: "execution"
+    technique_id: "T1059.001"
+  - tactic: "persistence"
+    technique_id: "T1547.001"
+steps:
+  - step_id: "exec_ps"
+    description: "PowerShell encoded-command indicator"
+    event_class: "PROCESS_ACTIVITY"
+    finding_rule_id: "bs.sysmon.powershell_encoded_cmd"
+    behavior_class: "execution"
+  - step_id: "reg_persist"
+    description: "Run/RunOnce registry modification in lineage"
+    event_class: "REGISTRY_KEY_ACTIVITY"
+    finding_rule_id: "bs.sysmon.registry_run_key"
+    behavior_class: "persistence"
+    require_lineage_from_prev: true

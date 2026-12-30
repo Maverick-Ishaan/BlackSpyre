@@ -1,0 +1,35 @@
+schema_version: "1.0.0"
+rule_id: "bs.win.eventlog.dcom_10016"
+version: "1.0.0"
+name: "Windows DistributedCOM permission warning (Event ID 10016)"
+description: "Observes Windows System channel DistributedCOM Event ID 10016 permission events as low-confidence operational telemetry."
+enabled: true
+status: "stable"
+event_classes:
+  - "WINDOWS_EVENT_ACTIVITY"
+severity: "informational"
+confidence: "low"
+tags:
+  - "windows"
+  - "eventlog"
+  - "operational"
+references: []
+false_positives:
+  - "Common benign Windows desktop/service activation warnings under standard user accounts."
+mitre_attack: []
+author: "BlackSpyre"
+source: "blackspyre-starter-pack"
+condition:
+  all:
+    - predicate:
+        field: "x_blackspyre.provenance.channel"
+        operator: "equals"
+        value: "System"
+    - predicate:
+        field: "x_blackspyre.provenance.provider"
+        operator: "equals"
+        value: "Microsoft-Windows-DistributedCOM"
+    - predicate:
+        field: "activity_id"
+        operator: "equals"
+        value: 10016

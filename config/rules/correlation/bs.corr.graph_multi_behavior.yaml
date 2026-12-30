@@ -1,0 +1,27 @@
+schema_version: "1.0.0"
+rule_id: "bs.corr.graph_multi_behavior"
+version: "1.0.0"
+name: "Multi-behavior process lineage (network + file)"
+description: "Graph-pattern correlation detecting a process that spawns or connects to a network target and creates a file within 120 seconds on the same endpoint."
+enabled: true
+kind: "graph_pattern"
+window_seconds: 120
+require_same_endpoint: true
+require_distinct_behavior_classes: 2
+max_buffer_events: 256
+max_graph_depth: 4
+severity: "medium"
+confidence: "medium"
+mitre_attack:
+  - tactic: "command-and-control"
+    technique_id: "T1105"
+steps:
+  - step_id: "net_conn"
+    description: "Process network connection"
+    event_class: "NETWORK_ACTIVITY"
+    behavior_class: "network"
+  - step_id: "file_create"
+    description: "File created by same process or lineage"
+    event_class: "FILE_SYSTEM_ACTIVITY"
+    behavior_class: "file"
+    require_lineage_from_prev: true

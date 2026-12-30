@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package blackspyre.telemetry.v1;
+
+import "blackspyre/telemetry/v1/envelope.proto";
+import "blackspyre/telemetry/v1/events.proto";
+
+// Bidirectional telemetry streaming contract.
+// Transport capability does NOT expose containment actions.
+
+message SensorFrame {
+  string schema_version = 1;
+  oneof body {
+    TelemetryEnvelope event = 2;
+    SensorHeartbeat heartbeat = 3;
+    TelemetryBatch batch_meta = 4;
+  }
+}
+
+message CoreFrame {
+  string schema_version = 1;
+  oneof body {
+    TelemetryAck ack = 2;
+    BackpressureSignal backpressure = 3;
+  }
+}
+
+message BackpressureSignal {
+  bool pause_non_critical = 1;
+  uint32 suggested_backoff_ms = 2;
+  string reason = 3;
+}
+
+service TelemetryService {
+  rpc StreamTelemetry(stream SensorFrame) returns (stream CoreFrame);
+}

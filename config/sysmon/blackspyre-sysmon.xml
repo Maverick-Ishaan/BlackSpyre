@@ -1,0 +1,44 @@
+<!--
+  BlackSpyre MVP Sysmon Configuration Artifact (Reference Only)
+  DO NOT install automatically. Review and deploy manually if desired.
+  Covers Sysmon Event IDs: 1 (ProcessCreate), 3 (NetworkConnect),
+  5 (ProcessTerminate), 7 (ImageLoad - filtered), 11 (FileCreate),
+  12/13/14 (RegistryEvent), 22 (DNSQuery).
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>sha256</HashAlgorithms>
+  <CheckRevocation>false</CheckRevocation>
+  <EventFiltering>
+    <RuleGroup name="process_create" groupRelation="or">
+      <ProcessCreate onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup name="network_connect" groupRelation="or">
+      <NetworkConnect onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup name="process_terminate" groupRelation="or">
+      <ProcessTerminate onmatch="include">
+        <Image condition="end with">.exe</Image>
+      </ProcessTerminate>
+    </RuleGroup>
+    <RuleGroup name="file_create" groupRelation="or">
+      <FileCreate onmatch="include">
+        <TargetFilename condition="contains">\Temp\</TargetFilename>
+        <TargetFilename condition="contains">\AppData\</TargetFilename>
+        <TargetFilename condition="end with">.exe</TargetFilename>
+        <TargetFilename condition="end with">.dll</TargetFilename>
+        <TargetFilename condition="end with">.ps1</TargetFilename>
+        <TargetFilename condition="end with">.bat</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+    <RuleGroup name="registry_event" groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <TargetObject condition="contains">\CurrentVersion\Run</TargetObject>
+        <TargetObject condition="contains">\CurrentVersion\RunOnce</TargetObject>
+        <TargetObject condition="contains">\Services\</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+    <RuleGroup name="dns_query" groupRelation="or">
+      <DnsQuery onmatch="exclude" />
+    </RuleGroup>
+  </EventFiltering>
+</Sysmon>

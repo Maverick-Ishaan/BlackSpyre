@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package blackspyre.control.v1;
+
+import "blackspyre/control/v1/command.proto";
+
+// Control service contract (no containment execution exposed in MVP).
+service ControlService {
+  rpc DispatchCommand(CommandEnvelope) returns (CommandResult);
+}

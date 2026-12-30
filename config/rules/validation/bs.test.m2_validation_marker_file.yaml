@@ -1,0 +1,31 @@
+schema_version: "1.0.0"
+rule_id: "bs.test.m2_validation_marker_file"
+version: "1.0.0"
+name: "M2 validation test marker file activity"
+description: "Explicit test-only validation rule scoped strictly to the benign marker filename 'blackspyre_m2_validation_marker.txt'. Not part of default production atomic rule pack."
+enabled: true
+status: "test"
+event_classes:
+  - "FILE_SYSTEM_ACTIVITY"
+severity: "informational"
+confidence: "high"
+tags:
+  - "test"
+  - "m2-validation"
+  - "benign"
+references: []
+false_positives:
+  - "Triggered intentionally by BlackSpyre M2 live validation test inside an owned temporary directory."
+mitre_attack: []
+author: "BlackSpyre"
+source: "blackspyre-validation-only"
+condition:
+  all:
+    - predicate:
+        field: "file.name"
+        operator: "equals"
+        value: "blackspyre_m2_validation_marker.txt"
+    - predicate:
+        field: "file.path"
+        operator: "contains"
+        value: "blackspyre-m2-e2e-"

@@ -1,0 +1,63 @@
+schema_version: "1.0.0"
+config_version: "scoring-v1.0.0"
+
+# Deterministic active-risk scoring configuration (M3).
+# Risk scores NEVER directly authorize response actions.
+
+risk_bands:
+  informational:
+    min_score: 0.0
+    max_score: 19.99
+  elevated:
+    min_score: 20.0
+    max_score: 39.99
+  suspicious:
+    min_score: 40.0
+    max_score: 64.99
+  high:
+    min_score: 65.0
+    max_score: 84.99
+  critical:
+    min_score: 85.0
+    max_score: 100.0
+
+decay:
+  default_half_life_minutes: 60.0
+  min_half_life_minutes: 1.0
+  class_half_lives_minutes:
+    process: 60.0
+    network: 45.0
+    file: 30.0
+    registry: 180.0
+    dns: 30.0
+    winevent: 20.0
+    deception: 90.0
+    correlation: 120.0
+
+weights:
+  severity_base_weights:
+    informational: 5.0
+    low: 12.0
+    medium: 24.0
+    high: 40.0
+    critical: 60.0
+  confidence_multipliers:
+    low: 0.6
+    medium: 1.0
+    high: 1.25
+  correlation_uplift: 15.0
+  diminishing_returns_factor: 0.5
+  diversity_bonus_per_class: 8.0
+  diversity_bonus_cap: 24.0
+
+propagation:
+  max_hop_depth: 3
+  per_hop_attenuation: 0.5
+  cycle_protection: true
+  max_propagated_per_target: 35.0
+  edge_weights:
+    SPAWNED: 0.6
+    CREATED: 0.4
+    MODIFIED: 0.5
+    OBSERVED_ON: 0.25
+  host_aggregation_weight: 0.35

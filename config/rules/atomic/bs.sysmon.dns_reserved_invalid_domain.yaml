@@ -1,0 +1,29 @@
+schema_version: "1.0.0"
+rule_id: "bs.sysmon.dns_reserved_invalid_domain"
+version: "1.0.0"
+name: "DNS query for reserved .invalid test domain"
+description: "Demonstrates atomic DNS matching on RFC 2606 reserved .invalid test suffixes without external threat intelligence."
+enabled: true
+status: "experimental"
+event_classes:
+  - "DNS_ACTIVITY"
+severity: "informational"
+confidence: "low"
+tags:
+  - "sysmon"
+  - "dns"
+  - "lab"
+references:
+  - "https://attack.mitre.org/techniques/T1071/004/"
+false_positives:
+  - "Synthetic lab checks and unit tests intentionally querying .invalid."
+mitre_attack:
+  - tactic: "command-and-control"
+    technique_id: "T1071.004"
+author: "BlackSpyre"
+source: "blackspyre-starter-pack"
+condition:
+  predicate:
+    field: "network.dst_hostname"
+    operator: "ends_with"
+    value: ".invalid"

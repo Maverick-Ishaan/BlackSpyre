@@ -1,0 +1,27 @@
+schema_version: "1.0.0"
+rule_id: "bs.corr.proc_then_deception"
+version: "1.0.0"
+name: "Suspicious process indicator followed by deception asset interaction"
+description: "Correlates an encoded PowerShell process indicator followed by unexpected interaction with a managed deception asset within 300 seconds on the same endpoint."
+enabled: true
+kind: "sequence"
+window_seconds: 300
+require_same_endpoint: true
+require_distinct_behavior_classes: 2
+max_buffer_events: 256
+max_graph_depth: 4
+severity: "high"
+confidence: "high"
+mitre_attack:
+  - tactic: "execution"
+    technique_id: "T1059.001"
+steps:
+  - step_id: "exec_indicator"
+    description: "PowerShell encoded-command indicator"
+    event_class: "PROCESS_ACTIVITY"
+    finding_rule_id: "bs.sysmon.powershell_encoded_cmd"
+    behavior_class: "execution"
+  - step_id: "canary_touch"
+    description: "Unexpected interaction with managed deception asset"
+    event_class: "DECEPTION_ACTIVITY"
+    behavior_class: "deception"

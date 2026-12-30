@@ -1,0 +1,45 @@
+schema_version: "1.0.0"
+environment: "dev"
+endpoint_id: "local-dev-endpoint"
+sensor_id: "local-sensor-01"
+
+transport:
+  core_host: "127.0.0.1"
+  core_port: 50051
+  require_auth: true
+  require_mtls: false
+  reconnect_initial_backoff_ms: 500
+  reconnect_max_backoff_ms: 30000
+  reconnect_jitter_ratio: 0.2
+
+spool:
+  spool_dir: "runtime/sensor/spool"
+  max_bytes: 134217728
+  max_events: 250000
+  overflow_policy: "drop_oldest_low_priority"
+
+heartbeat:
+  interval_seconds: 15
+
+collectors:
+  sysmon_channel: "Microsoft-Windows-Sysmon/Operational"
+  enable_sysmon: true
+  enable_winevent: true
+  winevent_channels:
+    - "Application"
+    - "System"
+  winevent_poll_interval_seconds: 1.0
+  winevent_initial_lookback_records: 5
+  enable_filesystem: true
+  watched_directories: []
+
+logging:
+  level: "INFO"
+  log_dir: "runtime/sensor/logs"
+  json_format: true
+  redact_secrets: true
+
+secrets:
+  provider: "dpapi"
+  allow_ephemeral_dev_fallback: false
+  secret_dir: "runtime/sensor/secrets"

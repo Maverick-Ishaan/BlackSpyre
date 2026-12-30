@@ -1,0 +1,23 @@
+schema_version: "1.0.0"
+policy_version: "incident-policy-v1.0.0"
+
+# Deterministic incident promotion & bounded grouping policy (M6).
+# Promotion creates analyst investigations; it NEVER authorizes containment.
+
+promote_on_correlation: true
+promote_on_deception: true
+min_atomic_severity: "high"
+promote_min_entity_risk: 65.0
+grouping_window_seconds: 600
+max_pinned_nodes: 64
+max_pinned_edges: 128
+
+# Explicit prefix for harmless validation/test rules permitted to promote in LIVE proof mode.
+validation_rule_prefixes:
+  - "bs.test."
+
+redaction:
+  policy_version: "redaction-v1.0.0"
+  redact_user_home_paths: true
+  redact_secret_like_values: true
+  max_command_line_chars: 2048

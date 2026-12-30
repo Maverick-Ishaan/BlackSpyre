@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package blackspyre.telemetry.v1;
+
+// Backward-compatibility rules:
+// - Never reuse field numbers or names.
+// - Reserve removed field numbers and names explicitly.
+// - Only add optional/new fields in v1; breaking changes require telemetry.v2.
+
+enum OriginMode {
+  ORIGIN_MODE_UNSPECIFIED = 0;
+  ORIGIN_MODE_LIVE = 1;
+  ORIGIN_MODE_SIMULATION = 2;
+  ORIGIN_MODE_LAB_REPLAY = 3;
+}
+
+enum Priority {
+  PRIORITY_UNSPECIFIED = 0;
+  PRIORITY_LOW = 1;
+  PRIORITY_NORMAL = 2;
+  PRIORITY_HIGH = 3;
+  PRIORITY_CRITICAL = 4;
+}
+
+message SourceMetadata {
+  string collector_type = 1;
+  string channel = 2;
+  string provider = 3;
+  string source_record_id = 4;
+  string schema_version = 5;
+}
+
+message RawPayload {
+  string content_type = 1;
+  bytes payload = 2;
+  string payload_sha256 = 3;
+}
+
+message TelemetryEnvelope {
+  string event_id = 1;
+  uint64 sequence_number = 2;
+  string sensor_timestamp_utc = 3;
+  string ingest_timestamp_utc = 4;
+  string endpoint_id = 5;
+  string sensor_id = 6;
+  string sensor_version = 7;
+  string session_id = 8;
+  OriginMode origin_mode = 9;
+  Priority priority = 10;
+  string schema_version = 11;
+  SourceMetadata source = 12;
+  RawPayload raw = 13;
+}
+
+enum AckStatus {
+  ACK_STATUS_UNSPECIFIED = 0;
+  ACK_STATUS_ACCEPTED = 1;
+  ACK_STATUS_DUPLICATE = 2;
+  ACK_STATUS_REJECTED = 3;
+  ACK_STATUS_BACKPRESSURE = 4;
+}
+
+message TelemetryAck {
+  string event_id = 1;
+  uint64 sequence_number = 2;
+  AckStatus status = 3;
+  string ingest_timestamp_utc = 4;
+  string reason = 5;
+  bool delete_from_spool = 6;
+}

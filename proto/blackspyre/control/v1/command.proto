@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package blackspyre.control.v1;
+
+// Control-plane command contract.
+// SECURITY:
+// - Arbitrary shell or PowerShell execution primitives are strictly prohibited.
+// - No containment commands are exposed in MVP (M0-M7).
+// - Every command requires authentication, authorization, target scoping,
+//   TTL expiry, nonce replay protection, and immutable auditing.
+
+enum CommandType {
+  COMMAND_TYPE_UNSPECIFIED = 0;
+  COMMAND_TYPE_PING = 1;
+  COMMAND_TYPE_REQUEST_HEARTBEAT = 2;
+  COMMAND_TYPE_RELOAD_SENSOR_CONFIG = 3;
+}
+
+enum CommandStatus {
+  COMMAND_STATUS_UNSPECIFIED = 0;
+  COMMAND_STATUS_ACCEPTED = 1;
+  COMMAND_STATUS_COMPLETED = 2;
+  COMMAND_STATUS_REJECTED = 3;
+  COMMAND_STATUS_EXPIRED = 4;
+  COMMAND_STATUS_REPLAY_DETECTED = 5;
+  COMMAND_STATUS_UNAUTHORIZED = 6;
+}
+
+message CommandEnvelope {
+  string command_id = 1;
+  string schema_version = 2;
+  CommandType command_type = 3;
+  string target_endpoint_id = 4;
+  string target_sensor_id = 5;
+  string issued_at_utc = 6;
+  string expires_at_utc = 7;
+  string nonce = 8;
+  string issuer_id = 9;
+  string authorization_ref = 10;
+  string parameters_sha256 = 11;
+  map<string, string> safe_parameters = 12;
+}
+
+message CommandResult {
+  string command_id = 1;
+  string schema_version = 2;
+  CommandStatus status = 3;
+  string executed_at_utc = 4;
+  string endpoint_id = 5;
+  string sensor_id = 6;
+  string reason = 7;
+  string audit_ref = 8;
+}

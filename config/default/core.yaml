@@ -1,0 +1,47 @@
+schema_version: "1.0.0"
+environment: "dev"
+endpoint_id: "local-dev-endpoint"
+
+api:
+  bind_host: "127.0.0.1"
+  bind_port: 8443
+  allow_non_loopback_bind: false
+  allowed_origins:
+    - "http://127.0.0.1:5173"
+    - "http://localhost:5173"
+
+grpc:
+  bind_host: "127.0.0.1"
+  bind_port: 50051
+  require_auth: true
+  require_mtls: false
+  max_message_bytes: 4194304
+
+storage:
+  data_dir: "runtime/core/data"
+  sqlite_filename: "blackspyre.db"
+  wal_mode: true
+  writer_batch_size: 256
+  writer_queue_capacity: 10000
+  evidence_export_dir: "runtime/core/evidence_exports"
+
+logging:
+  level: "INFO"
+  log_dir: "runtime/core/logs"
+  json_format: true
+  redact_secrets: true
+
+secrets:
+  provider: "dpapi"
+  allow_ephemeral_dev_fallback: false
+  secret_dir: "runtime/core/secrets"
+
+runtime:
+  require_unprivileged: true
+
+deception:
+  enabled: true
+  config_version: "deception-v1.0.0"
+  managed_root: "runtime/core/deception"
+  self_suppression_window_seconds: 15
+  max_assets: 128

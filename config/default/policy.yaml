@@ -1,0 +1,25 @@
+schema_version: "1.0.0"
+policy_version: "policy-v1.0.0"
+
+# Mandatory safe default: SIMULATE.
+# Real containment actions are disabled in MVP (M0-M7).
+
+default_mode: "SIMULATE"
+allow_controlled_auto: false
+enable_destructive_actions: false
+response_executor_enabled: false
+allow_arbitrary_shell: false
+
+protected_processes:
+  - "System"
+  - "csrss.exe"
+  - "wininit.exe"
+  - "services.exe"
+  - "lsass.exe"
+  - "smss.exe"
+  - "winlogon.exe"
+
+rate_limits:
+  max_actions_per_minute: 5
+  per_target_cooldown_seconds: 300
+  circuit_breaker_failure_threshold: 3

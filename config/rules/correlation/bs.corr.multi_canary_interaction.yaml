@@ -1,0 +1,25 @@
+schema_version: "1.0.0"
+rule_id: "bs.corr.multi_canary_interaction"
+version: "1.0.0"
+name: "Multiple distinct deception assets interacted with"
+description: "Correlates unexpected interactions across two distinct managed deception assets within 180 seconds on the same endpoint. Stronger signal than a single canary hit, still not automatic proof of compromise."
+enabled: true
+kind: "sequence"
+window_seconds: 180
+require_same_endpoint: true
+require_distinct_behavior_classes: 1
+max_buffer_events: 256
+max_graph_depth: 4
+severity: "high"
+confidence: "high"
+mitre_attack: []
+steps:
+  - step_id: "first_canary"
+    description: "First managed deception asset interaction"
+    event_class: "DECEPTION_ACTIVITY"
+    behavior_class: "deception"
+  - step_id: "second_canary"
+    description: "Second distinct managed deception asset interaction"
+    event_class: "DECEPTION_ACTIVITY"
+    behavior_class: "deception"
+    require_distinct_deception_asset_from_prev: true

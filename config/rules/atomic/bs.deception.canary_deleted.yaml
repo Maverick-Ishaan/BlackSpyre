@@ -1,0 +1,31 @@
+schema_version: "1.0.0"
+rule_id: "bs.deception.canary_deleted"
+version: "1.0.0"
+name: "Unexpected deletion of managed deception asset"
+description: "Observes deletion of a BlackSpyre-managed benign canary asset outside any authorized lifecycle suppression window. High-value evidence, not automatic proof of compromise."
+enabled: true
+status: "stable"
+event_classes:
+  - "DECEPTION_ACTIVITY"
+severity: "medium"
+confidence: "high"
+tags:
+  - "deception"
+  - "canary"
+  - "deletion"
+references: []
+false_positives:
+  - "Disk cleanup utilities, AV quarantine, or manual removal without using BlackSpyre teardown."
+mitre_attack: []
+author: "BlackSpyre"
+source: "blackspyre-deception-pack"
+condition:
+  all:
+    - predicate:
+        field: "deception.activity_name"
+        operator: "equals"
+        value: "ASSET_DELETED"
+    - predicate:
+        field: "deception.suppressed"
+        operator: "equals"
+        value: false

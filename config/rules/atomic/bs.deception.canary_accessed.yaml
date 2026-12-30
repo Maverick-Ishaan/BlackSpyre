@@ -1,0 +1,31 @@
+schema_version: "1.0.0"
+rule_id: "bs.deception.canary_accessed"
+version: "1.0.0"
+name: "Unexpected access to managed deception asset"
+description: "Observes access to a BlackSpyre-managed benign canary asset outside any authorized lifecycle suppression window (only emitted when telemetry proves access)."
+enabled: true
+status: "stable"
+event_classes:
+  - "DECEPTION_ACTIVITY"
+severity: "low"
+confidence: "medium"
+tags:
+  - "deception"
+  - "canary"
+  - "access"
+references: []
+false_positives:
+  - "Windows Search indexing, antivirus real-time inspection, backup agents, or Explorer previews."
+mitre_attack: []
+author: "BlackSpyre"
+source: "blackspyre-deception-pack"
+condition:
+  all:
+    - predicate:
+        field: "deception.activity_name"
+        operator: "equals"
+        value: "ASSET_ACCESSED"
+    - predicate:
+        field: "deception.suppressed"
+        operator: "equals"
+        value: false

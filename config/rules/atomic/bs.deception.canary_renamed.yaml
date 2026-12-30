@@ -1,0 +1,31 @@
+schema_version: "1.0.0"
+rule_id: "bs.deception.canary_renamed"
+version: "1.0.0"
+name: "Unexpected rename of managed deception asset"
+description: "Observes rename of a BlackSpyre-managed benign canary asset outside any authorized lifecycle suppression window. High-value evidence, not automatic proof of compromise."
+enabled: true
+status: "stable"
+event_classes:
+  - "DECEPTION_ACTIVITY"
+severity: "medium"
+confidence: "high"
+tags:
+  - "deception"
+  - "canary"
+  - "rename"
+references: []
+false_positives:
+  - "Automated cleanup, indexing, or accidental operator file management inside the deception root."
+mitre_attack: []
+author: "BlackSpyre"
+source: "blackspyre-deception-pack"
+condition:
+  all:
+    - predicate:
+        field: "deception.activity_name"
+        operator: "equals"
+        value: "ASSET_RENAMED"
+    - predicate:
+        field: "deception.suppressed"
+        operator: "equals"
+        value: false

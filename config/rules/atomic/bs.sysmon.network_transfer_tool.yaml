@@ -1,0 +1,37 @@
+schema_version: "1.0.0"
+rule_id: "bs.sysmon.network_transfer_tool"
+version: "1.0.0"
+name: "Command-line transfer utility initiating network connection"
+description: "Observes curl.exe, certutil.exe, or bitsadmin.exe initiating a network connection."
+enabled: true
+status: "stable"
+event_classes:
+  - "NETWORK_ACTIVITY"
+severity: "low"
+confidence: "low"
+tags:
+  - "sysmon"
+  - "network"
+  - "transfer-tool"
+references:
+  - "https://attack.mitre.org/techniques/T1105/"
+false_positives:
+  - "Routine developer downloads, package scripts, and health checks using curl.exe."
+mitre_attack:
+  - tactic: "command-and-control"
+    technique_id: "T1105"
+author: "BlackSpyre"
+source: "blackspyre-starter-pack"
+condition:
+  all:
+    - predicate:
+        field: "process.name"
+        operator: "in"
+        value:
+          - "curl.exe"
+          - "certutil.exe"
+          - "bitsadmin.exe"
+    - predicate:
+        field: "network.dst_port"
+        operator: "gt"
+        value: 0

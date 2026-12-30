@@ -1,0 +1,43 @@
+schema_version: "1.0.0"
+rule_id: "bs.sysmon.powershell_encoded_cmd"
+version: "1.0.0"
+name: "PowerShell process with encoded-command indicator"
+description: "Observes a PowerShell process invocation whose command line contains an encoded-command flag indicator (-enc / -encodedcommand)."
+enabled: true
+status: "stable"
+event_classes:
+  - "PROCESS_ACTIVITY"
+severity: "medium"
+confidence: "medium"
+tags:
+  - "sysmon"
+  - "powershell"
+  - "encoded-command"
+references:
+  - "https://attack.mitre.org/techniques/T1059/001/"
+false_positives:
+  - "Legitimate administrative automation and software deployment scripts occasionally pass encoded PowerShell commands."
+mitre_attack:
+  - tactic: "execution"
+    technique_id: "T1059.001"
+  - tactic: "defense-evasion"
+    technique_id: "T1027"
+author: "BlackSpyre"
+source: "blackspyre-starter-pack"
+condition:
+  all:
+    - predicate:
+        field: "activity_id"
+        operator: "equals"
+        value: 1
+    - predicate:
+        field: "process.name"
+        operator: "in"
+        value:
+          - "powershell.exe"
+          - "pwsh.exe"
+    - predicate:
+        field: "process.cmd_line"
+        operator: "regex"
+        value: "(?:^|\\s)-(?:e|en|enc|enco|encod|encode|encoded|encodedcommand)(?:\\s|$)"
+        case_sensitive: false

@@ -1,0 +1,84 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.prof
+
+# Node / UI
+ui/node_modules/
+ui/dist/
+ui/coverage/
+ui/.eslintcache
+ui/*.tsbuildinfo
+*.log
+
+# BlackSpyre runtime data, telemetry, deception & forensic exports (never commit)
+/runtime/
+/spool/
+/data/
+/deception/
+/exports/
+/evidence_exports/
+/forensic_bundles/
+/soak_*/
+/logs/
+/secrets/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.spool
+*.token
+
+# Secrets, keys, certificates & local environment overrides (never commit)
+.env
+.env.*
+!.env.example
+*.local.yaml
+*.local.yml
+*.local.json
+*.pem
+*.key
+*.crt
+*.cer
+*.pfx
+*.p12
+*.jks
+*.dpapi
+
+# Temporary / editor / OS files
+*.tmp
+*.bak
+*.orig
+*.swp
+.cache/
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+docs/screenshots/tmp/
+
+# Internal local planning notes (kept locally, excluded from public repo)
+IMPLEMENTATION_PLAN.md
+
+# Keep safe default configs, rules, schemas, lockfile, and sanitized fixtures tracked:
+#   config/default/, config/rules/, config/sysmon/
+#   proto/, src/blackspyre/contracts/proto/
+#   ui/openapi.json, ui/src/api/generated/, ui/package-lock.json
+#   tests/fixtures/

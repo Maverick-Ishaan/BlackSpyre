@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package blackspyre.telemetry.v1;
+
+// Typed sensor health and Windows telemetry payload descriptors.
+// In M0 these define the frozen wire contract; no real collection runs yet.
+
+enum AdapterState {
+  ADAPTER_STATE_UNSPECIFIED = 0;
+  ADAPTER_STATE_HEALTHY = 1;
+  ADAPTER_STATE_DEGRADED = 2;
+  ADAPTER_STATE_FAILED = 3;
+  ADAPTER_STATE_STOPPED = 4;
+}
+
+message AdapterHealth {
+  string adapter_name = 1;
+  AdapterState state = 2;
+  string last_error = 3;
+  uint64 events_collected = 4;
+  uint64 events_dropped = 5;
+}
+
+message SensorHeartbeat {
+  string endpoint_id = 1;
+  string sensor_id = 2;
+  string sensor_version = 3;
+  string session_id = 4;
+  string timestamp_utc = 5;
+  uint64 sequence_number = 6;
+  uint64 queue_depth = 7;
+  uint64 spool_bytes_used = 8;
+  uint64 spool_bytes_limit = 9;
+  uint64 dropped_event_count = 10;
+  uint64 replayed_event_count = 11;
+  uint64 lag_milliseconds = 12;
+  repeated AdapterHealth adapters = 13;
+}
+
+enum OverflowPolicy {
+  OVERFLOW_POLICY_UNSPECIFIED = 0;
+  OVERFLOW_POLICY_DROP_OLDEST_LOW_PRIORITY = 1;
+  OVERFLOW_POLICY_DROP_NEWEST_LOW_PRIORITY = 2;
+}
+
+message TelemetryBatch {
+  string batch_id = 1;
+  string sensor_id = 2;
+  string session_id = 3;
+  uint64 first_sequence_number = 4;
+  uint64 last_sequence_number = 5;
+  bool is_replay = 6;
+  uint64 dropped_since_last_batch = 7;
+  OverflowPolicy overflow_policy = 8;
+}

@@ -1,0 +1,46 @@
+schema_version: "1.0.0"
+policy_version: "response-policy-v1.0.0"
+
+# M7 policy-gated defensive response SIMULATION configuration.
+# ABSOLUTE INVARIANT: NO real host containment occurs in M7.
+# Attempting to set default_mode to CONTROLLED_AUTO fails closed.
+
+default_mode: "SIMULATE"
+allow_controlled_auto: false
+enable_real_execution: false
+approval_ttl_seconds: 900
+
+rate_limits:
+  max_per_incident: 10
+  max_per_target: 5
+  max_per_action_type: 10
+  global_per_minute: 30
+  cooldown_seconds: 30
+
+circuit_breaker:
+  failure_threshold: 3
+  reset_timeout_seconds: 120
+
+protected_processes:
+  - "system"
+  - "smss.exe"
+  - "csrss.exe"
+  - "wininit.exe"
+  - "services.exe"
+  - "lsass.exe"
+  - "winlogon.exe"
+  - "svchost.exe"
+  - "explorer.exe"
+  - "blackspyre"
+  - "uvicorn"
+  - "msmpeng.exe"
+
+protected_path_prefixes:
+  - "c:\\windows\\"
+  - "c:\\program files\\"
+  - "c:\\program files (x86)\\"
+  - "c:\\programdata\\microsoft\\"
+  - "runtime\\core\\"
+  - "evidence_exports"
+  - "blackspyre.db"
+  - "deception\\"

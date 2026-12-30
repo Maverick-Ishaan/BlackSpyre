@@ -1,0 +1,42 @@
+schema_version: "1.0.0"
+rule_id: "bs.fs.temp_script_create"
+version: "1.0.0"
+name: "Script file activity inside temporary directory"
+description: "Observes creation or modification of script files (.ps1, .bat, .vbs) inside a Windows Temp directory path."
+enabled: true
+status: "stable"
+event_classes:
+  - "FILE_SYSTEM_ACTIVITY"
+severity: "low"
+confidence: "low"
+tags:
+  - "filesystem"
+  - "script"
+  - "temp"
+references: []
+false_positives:
+  - "Software installers, developer build scripts, and package managers frequently write temporary scripts."
+mitre_attack:
+  - tactic: "execution"
+    technique_id: "T1059"
+author: "BlackSpyre"
+source: "blackspyre-starter-pack"
+condition:
+  all:
+    - predicate:
+        field: "file.path"
+        operator: "contains"
+        value: "\\Temp\\"
+    - predicate:
+        field: "file.name"
+        operator: "contains_any"
+        value:
+          - ".ps1"
+          - ".bat"
+          - ".vbs"
+    - predicate:
+        field: "activity_id"
+        operator: "in"
+        value:
+          - 1
+          - 3

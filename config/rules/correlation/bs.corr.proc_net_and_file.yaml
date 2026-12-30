@@ -1,0 +1,37 @@
+schema_version: "1.0.0"
+rule_id: "bs.corr.proc_net_and_file"
+version: "1.0.0"
+name: "Encoded PowerShell lineage with network and temp script activity"
+description: "Correlates an encoded PowerShell process indicator followed by network transfer and temporary script creation within the same process lineage inside 120 seconds."
+enabled: true
+kind: "sequence"
+window_seconds: 120
+require_same_endpoint: true
+require_distinct_behavior_classes: 3
+max_buffer_events: 256
+max_graph_depth: 4
+severity: "high"
+confidence: "high"
+mitre_attack:
+  - tactic: "execution"
+    technique_id: "T1059.001"
+  - tactic: "command-and-control"
+    technique_id: "T1105"
+steps:
+  - step_id: "exec_ps"
+    description: "PowerShell encoded-command indicator"
+    event_class: "PROCESS_ACTIVITY"
+    finding_rule_id: "bs.sysmon.powershell_encoded_cmd"
+    behavior_class: "execution"
+  - step_id: "net_transfer"
+    description: "Network transfer utility connection in lineage"
+    event_class: "NETWORK_ACTIVITY"
+    finding_rule_id: "bs.sysmon.network_transfer_tool"
+    behavior_class: "network"
+    require_lineage_from_prev: true
+  - step_id: "file_drop"
+    description: "Temporary script file created in lineage"
+    event_class: "FILE_SYSTEM_ACTIVITY"
+    finding_rule_id: "bs.fs.temp_script_create"
+    behavior_class: "file"
+    require_lineage_from_prev: true

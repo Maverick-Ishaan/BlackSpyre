@@ -1,0 +1,14 @@
+<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event">
+  <System>
+    <Provider Name="Windows Error Reporting" Guid="{0ead09bd-2157-539a-8d6d-c87f95b64d70}"/>
+    <EventID>1001</EventID>
+    <Level>4</Level>
+    <TimeCreated SystemTime="2026-12-30T01:05:00.5000000Z"/>
+    <EventRecordID>363772</EventRecordID>
+    <Channel>Application</Channel>
+    <Computer>LAB-HOST</Computer>
+  </System>
+  <EventData>
+    <Data>Benign sanitized application event</Data>
+  </EventData>
+</Event>

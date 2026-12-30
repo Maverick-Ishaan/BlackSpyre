@@ -1,0 +1,31 @@
+schema_version: "1.0.0"
+rule_id: "bs.deception.canary_modified"
+version: "1.0.0"
+name: "Unexpected modification of managed deception asset"
+description: "Observes modification of a BlackSpyre-managed benign canary asset outside any authorized lifecycle suppression window. High-value evidence, not automatic proof of compromise."
+enabled: true
+status: "stable"
+event_classes:
+  - "DECEPTION_ACTIVITY"
+severity: "medium"
+confidence: "high"
+tags:
+  - "deception"
+  - "canary"
+  - "integrity"
+references: []
+false_positives:
+  - "Antivirus/EDR scanning or remediation, backup agents, sync clients, or manual inspection of the managed directory."
+mitre_attack: []
+author: "BlackSpyre"
+source: "blackspyre-deception-pack"
+condition:
+  all:
+    - predicate:
+        field: "deception.activity_name"
+        operator: "equals"
+        value: "ASSET_MODIFIED"
+    - predicate:
+        field: "deception.suppressed"
+        operator: "equals"
+        value: false
