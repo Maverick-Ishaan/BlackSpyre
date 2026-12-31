@@ -50,8 +50,8 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
         var targetUri = ParseLoopbackUri(args) ?? new Uri(DefaultApiUrl);
-        var (cliExe, workDir) = RuntimeLocator.FindBlackSpyreRuntime();
-        using var form = new BlackSpyreShellForm(targetUri, cliExe, workDir, activateEvent);
+        var runtimeInfo = RuntimeLocator.FindBlackSpyreRuntime();
+        using var form = new BlackSpyreShellForm(targetUri, runtimeInfo, activateEvent);
         Application.Run(form);
     }
 
@@ -87,46 +87,76 @@ internal static class Program
     }
 }
 
+internal sealed record RuntimeInfo(
+    string? ExePath,
+    string? WorkDir,
+    bool IsPackagedPython,
+    string? DataDir);
+
 internal static class RuntimeLocator
 {
-    public static (string? CliExe, string? WorkDir) FindBlackSpyreRuntime()
+    public static RuntimeInfo FindBlackSpyreRuntime()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var baseDir = Path.GetFullPath(AppContext.BaseDirectory);
+
+        // 1. Packaged / portable layout: <AppDir>\python\python.exe (no .venv or system Python!)
+        var privatePy = Path.Combine(baseDir, "python", "python.exe");
+        if (File.Exists(privatePy) && Directory.Exists(Path.Combine(baseDir, "config", "default")))
+        {
+            return new RuntimeInfo(
+                ExePath: privatePy,
+                WorkDir: baseDir,
+                IsPackagedPython: true,
+                DataDir: GetUserDataFolder());
+        }
+
+        // 2. Walk upward for dev repository layout: <repo>\.venv\Scripts\blackspyre.exe
+        var dir = new DirectoryInfo(baseDir);
         for (var depth = 0; depth < 8 && dir is not null; depth++, dir = dir.Parent)
         {
-            // 1. Dev repository layout: <repo>\.venv\Scripts\blackspyre.exe
             var venvCli = Path.Combine(dir.FullName, ".venv", "Scripts", "blackspyre.exe");
             if (File.Exists(venvCli))
             {
-                return (venvCli, dir.FullName);
+                return new RuntimeInfo(venvCli, dir.FullName, false, null);
             }
 
-            // 2. Future bundled/portable layout: <root>\python\Scripts\blackspyre.exe
-            var bundledCli = Path.Combine(dir.FullName, "python", "Scripts", "blackspyre.exe");
-            if (File.Exists(bundledCli))
+            var bundledPy = Path.Combine(dir.FullName, "python", "python.exe");
+            if (File.Exists(bundledPy) && Directory.Exists(Path.Combine(dir.FullName, "config", "default")))
             {
-                return (bundledCli, dir.FullName);
-            }
-
-            // 3. Side-by-side layout: <root>\blackspyre.exe (distinct from this shell EXE)
-            var sideCli = Path.Combine(dir.FullName, "blackspyre.exe");
-            var selfExe = Environment.ProcessPath;
-            if (File.Exists(sideCli) &&
-                (selfExe is null ||
-                 !Path.GetFullPath(sideCli).Equals(Path.GetFullPath(selfExe), StringComparison.OrdinalIgnoreCase)))
-            {
-                return (sideCli, dir.FullName);
+                return new RuntimeInfo(bundledPy, dir.FullName, true, GetUserDataFolder());
             }
         }
-        return (null, null);
+        return new RuntimeInfo(null, null, false, null);
+    }
+
+    public static string GetUserDataFolder()
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var folder = Path.Combine(localAppData, "BlackSpyre");
+        Directory.CreateDirectory(folder);
+        return folder;
     }
 
     public static string GetWebViewUserDataFolder()
     {
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var folder = Path.Combine(localAppData, "BlackSpyre", "WebView2");
+        var folder = Path.Combine(GetUserDataFolder(), "WebView2");
         Directory.CreateDirectory(folder);
         return folder;
+    }
+
+    public static void AddBaseCliArgs(ProcessStartInfo psi, RuntimeInfo runtime, string subcommand)
+    {
+        if (runtime.IsPackagedPython)
+        {
+            psi.ArgumentList.Add("-m");
+            psi.ArgumentList.Add("blackspyre.tools.cli");
+        }
+        psi.ArgumentList.Add(subcommand);
+        if (runtime.IsPackagedPython && runtime.DataDir is not null)
+        {
+            psi.ArgumentList.Add("--data-dir");
+            psi.ArgumentList.Add(runtime.DataDir);
+        }
     }
 }
 
@@ -135,8 +165,7 @@ internal sealed class BlackSpyreShellForm : Form
     private const string BootstrapPrefix = "BLACKSPYRE_BOOTSTRAP_URL=";
 
     private readonly Uri _baseUri;
-    private readonly string? _cliExe;
-    private readonly string? _workDir;
+    private readonly RuntimeInfo _runtime;
     private readonly EventWaitHandle _activateEvent;
     private readonly HttpClient _http;
 
@@ -159,13 +188,11 @@ internal sealed class BlackSpyreShellForm : Form
 
     public BlackSpyreShellForm(
         Uri baseUri,
-        string? cliExe,
-        string? workDir,
+        RuntimeInfo runtime,
         EventWaitHandle activateEvent)
     {
         _baseUri = new Uri($"{baseUri.Scheme}://{baseUri.Host}:{baseUri.Port}/");
-        _cliExe = cliExe;
-        _workDir = workDir;
+        _runtime = runtime;
         _activateEvent = activateEvent;
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(1.5) };
         var appIcon = LoadBlackSpyreIcon();
@@ -386,15 +413,15 @@ internal sealed class BlackSpyreShellForm : Form
                 return;
             }
 
-            if (_cliExe is null || _workDir is null)
+            if (_runtime.ExePath is null || _runtime.WorkDir is null)
             {
                 ShowStartupError(
                     "BlackSpyre runtime not found.",
-                    "Expected local BlackSpyre executable next to this app or in .venv\\Scripts\\blackspyre.exe.");
+                    "Expected packaged python\\python.exe alongside this app or dev .venv\\Scripts\\blackspyre.exe.");
                 return;
             }
 
-            var bootstrapUrl = await StartOwnedSupervisorAsync(_cliExe, _workDir);
+            var bootstrapUrl = await StartOwnedSupervisorAsync(_runtime);
             if (bootstrapUrl is null)
             {
                 return;
@@ -430,21 +457,26 @@ internal sealed class BlackSpyreShellForm : Form
         }
     }
 
-    private async Task<string?> StartOwnedSupervisorAsync(string cliExe, string workDir)
+    private async Task<string?> StartOwnedSupervisorAsync(RuntimeInfo runtime)
     {
         var readyTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         string? lastComponentError = null;
 
         // Explicit executable + allowlisted arguments; never UseShellExecute / cmd / PowerShell.
-        var psi = new ProcessStartInfo(cliExe)
+        var psi = new ProcessStartInfo(runtime.ExePath!)
         {
-            WorkingDirectory = workDir,
+            WorkingDirectory = runtime.WorkDir!,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
         };
-        psi.ArgumentList.Add("start");
+        psi.Environment["PYTHONUTF8"] = "1";
+        psi.Environment["PYTHONIOENCODING"] = "utf-8";
+        psi.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
+        RuntimeLocator.AddBaseCliArgs(psi, runtime, "start");
         psi.ArgumentList.Add("--no-browser");
         psi.ArgumentList.Add("--bootstrap-stdout");
 
@@ -561,10 +593,21 @@ internal sealed class BlackSpyreShellForm : Form
     {
         if (!_webViewReady)
         {
-            var env = await CoreWebView2Environment.CreateAsync(
-                browserExecutableFolder: null,
-                userDataFolder: RuntimeLocator.GetWebViewUserDataFolder());
-            await _webView.EnsureCoreWebView2Async(env);
+            CoreWebView2Environment env;
+            try
+            {
+                env = await CoreWebView2Environment.CreateAsync(
+                    browserExecutableFolder: null,
+                    userDataFolder: RuntimeLocator.GetWebViewUserDataFolder());
+                await _webView.EnsureCoreWebView2Async(env);
+            }
+            catch (WebView2RuntimeNotFoundException)
+            {
+                ShowStartupError(
+                    "Microsoft Edge WebView2 Runtime is required.",
+                    "Install the official Evergreen WebView2 Runtime from Microsoft and relaunch BlackSpyre.");
+                return;
+            }
 
             var settings = _webView.CoreWebView2.Settings;
             settings.AreDevToolsEnabled = false;
@@ -628,7 +671,7 @@ internal sealed class BlackSpyreShellForm : Form
 
     private async Task RefreshTrayStatusAsync()
     {
-        if (_cliExe is null || _workDir is null || _exiting)
+        if (_runtime.ExePath is null || _runtime.WorkDir is null || _exiting)
         {
             return;
         }
@@ -673,10 +716,10 @@ internal sealed class BlackSpyreShellForm : Form
 
     private async Task ShowDiagnosticsDialogAsync()
     {
-        if (_cliExe is null || _workDir is null)
+        if (_runtime.ExePath is null || _runtime.WorkDir is null)
         {
             MessageBox.Show(
-                "BlackSpyre CLI executable was not found.",
+                "BlackSpyre runtime executable was not found.",
                 "BlackSpyre Diagnostics",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
@@ -706,7 +749,7 @@ internal sealed class BlackSpyreShellForm : Form
 
     private async Task<string> RunCliCaptureAsync(params string[] allowedArgs)
     {
-        if (_cliExe is null || _workDir is null || allowedArgs.Length == 0)
+        if (_runtime.ExePath is null || _runtime.WorkDir is null || allowedArgs.Length == 0)
         {
             return string.Empty;
         }
@@ -715,17 +758,22 @@ internal sealed class BlackSpyreShellForm : Form
         {
             return string.Empty;
         }
-        var psi = new ProcessStartInfo(_cliExe)
+        var psi = new ProcessStartInfo(_runtime.ExePath)
         {
-            WorkingDirectory = _workDir,
+            WorkingDirectory = _runtime.WorkDir,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
         };
-        foreach (var arg in allowedArgs)
+        psi.Environment["PYTHONUTF8"] = "1";
+        psi.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
+        RuntimeLocator.AddBaseCliArgs(psi, _runtime, cmd);
+        for (var i = 1; i < allowedArgs.Length; i++)
         {
-            psi.ArgumentList.Add(arg);
+            psi.ArgumentList.Add(allowedArgs[i]);
         }
         using var proc = Process.Start(psi);
         if (proc is null)
@@ -779,17 +827,17 @@ internal sealed class BlackSpyreShellForm : Form
         _shutdownCts.Cancel();
         _trayIcon.Visible = false;
 
-        if (_ownsSupervisor && _cliExe is not null && _workDir is not null)
+        if (_ownsSupervisor && _runtime.ExePath is not null && _runtime.WorkDir is not null)
         {
             try
             {
-                var stopPsi = new ProcessStartInfo(_cliExe)
+                var stopPsi = new ProcessStartInfo(_runtime.ExePath)
                 {
-                    WorkingDirectory = _workDir,
+                    WorkingDirectory = _runtime.WorkDir,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
-                stopPsi.ArgumentList.Add("stop");
+                RuntimeLocator.AddBaseCliArgs(stopPsi, _runtime, "stop");
                 stopPsi.ArgumentList.Add("--timeout");
                 stopPsi.ArgumentList.Add("15");
                 using var stopProc = Process.Start(stopPsi);

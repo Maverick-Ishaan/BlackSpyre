@@ -30,6 +30,9 @@ desktop/**/obj/
 desktop/**/publish/
 *.WebView2/
 BlackSpyre-*-test/
+dist-package/
+installer-output/
+portable-output/
 
 # BlackSpyre runtime data, telemetry, deception & forensic exports (never commit)
 /runtime/

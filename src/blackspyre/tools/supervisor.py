@@ -149,6 +149,7 @@ class SecretProvisionReport:
 class StartOptions:
     config_dir: Path = Path("config/default")
     base_dir: Path = Path(".")
+    app_dir: Path | None = None
     open_browser: bool = True
     emit_bootstrap_stdout: bool = False
     verbose: bool = False
@@ -586,10 +587,11 @@ class LocalSupervisor:
             stderr_target = fh
 
         stdin_pipe = subprocess.PIPE if bootstrap_code is not None else subprocess.DEVNULL
+        child_cwd = (self._opts.app_dir or self._opts.base_dir).resolve()
         # Explicit argv list only; shell=False strictly enforced.
         proc = self._popen_fn(
             cmd,
-            cwd=str(self._opts.base_dir.resolve()),
+            cwd=str(child_cwd),
             stdin=stdin_pipe,
             stdout=stdout_target,
             stderr=stderr_target,

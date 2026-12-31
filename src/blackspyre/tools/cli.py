@@ -1,6 +1,7 @@
 """Unified BlackSpyre operator CLI (lifecycle, investigation, rules, replay, response)."""
 
 import argparse
+import contextlib
 import json
 import signal
 import sys
@@ -64,6 +65,7 @@ from blackspyre.sensor.runtime import SensorRuntime
 from blackspyre.tools import codegen_proto
 from blackspyre.tools.dev_orchestrator import run_dev_orchestration
 from blackspyre.tools.preflight import CheckStatus, format_preflight_report, run_preflight
+from blackspyre.tools.runtime_layout import materialize_packaged_config
 from blackspyre.tools.supervisor import (
     LocalSupervisor,
     StartOptions,
@@ -616,6 +618,11 @@ def _cmd_api(args: argparse.Namespace) -> int:
             console_token=token,
             rule_dirs=[Path(d) for d in args.rules_dir] if args.rules_dir else None,
             corr_rule_dirs=[Path(d) for d in args.corr_rules_dir] if args.corr_rules_dir else None,
+            sensor_config_path=(
+                (args.config.parent / "sensor.yaml")
+                if (args.config.parent / "sensor.yaml").is_file()
+                else None
+            ),
         )
         if bootstrap_code is not None:
             state.auth.register_bootstrap_code(
@@ -645,10 +652,23 @@ def _cmd_api(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_lifecycle_paths(args: argparse.Namespace) -> tuple[Path, Path]:
+    data_dir: Path | None = getattr(args, "data_dir", None)
+    if data_dir is not None:
+        resolved_data = data_dir.resolve()
+        user_cfg = materialize_packaged_config(args.config_dir, resolved_data)
+        return user_cfg, resolved_data
+    return args.config_dir, Path(".")
+
+
 def _cmd_start(args: argparse.Namespace) -> int:
+    cfg_dir, base_dir = _resolve_lifecycle_paths(args)
     emit_bs = bool(getattr(args, "bootstrap_stdout", False))
+    is_packaged = getattr(args, "data_dir", None) is not None
     opts = StartOptions(
-        config_dir=args.config_dir,
+        config_dir=cfg_dir,
+        base_dir=base_dir,
+        app_dir=Path(".").resolve() if is_packaged else None,
         open_browser=False if emit_bs else (not args.no_browser),
         emit_bootstrap_stdout=emit_bs,
         verbose=bool(args.verbose),
@@ -661,8 +681,12 @@ def _cmd_start(args: argparse.Namespace) -> int:
 
 
 def _cmd_desktop(args: argparse.Namespace) -> int:
+    cfg_dir, base_dir = _resolve_lifecycle_paths(args)
+    is_packaged = getattr(args, "data_dir", None) is not None
     opts = StartOptions(
-        config_dir=args.config_dir,
+        config_dir=cfg_dir,
+        base_dir=base_dir,
+        app_dir=Path(".").resolve() if is_packaged else None,
         open_browser=True,
         verbose=bool(args.verbose),
         max_restarts=int(args.max_restarts),
@@ -674,24 +698,40 @@ def _cmd_desktop(args: argparse.Namespace) -> int:
 
 
 def _cmd_stop(args: argparse.Namespace) -> int:
-    return request_stop(timeout_s=float(args.timeout))
+    data_dir: Path | None = getattr(args, "data_dir", None)
+    base_dir = data_dir.resolve() if data_dir is not None else Path(".")
+    return request_stop(base_dir=base_dir, timeout_s=float(args.timeout))
 
 
 def _cmd_restart(args: argparse.Namespace) -> int:
-    stop_rc = request_stop(timeout_s=float(args.timeout))
+    stop_rc = _cmd_stop(args)
     if stop_rc != 0:
         return stop_rc
     return _cmd_start(args)
 
 
 def _cmd_status(args: argparse.Namespace) -> int:
-    snapshot = collect_runtime_status(config_dir=args.config_dir)
+    data_dir: Path | None = getattr(args, "data_dir", None)
+    if data_dir is not None:
+        resolved_data = data_dir.resolve()
+        user_cfg = resolved_data / "config"
+        cfg_dir = user_cfg if (user_cfg / "core.yaml").is_file() else args.config_dir
+        snapshot = collect_runtime_status(config_dir=cfg_dir, base_dir=resolved_data)
+    else:
+        snapshot = collect_runtime_status(config_dir=args.config_dir)
     print(format_status_report(snapshot, as_json=bool(args.json)))
     return 0
 
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
-    items, has_fail = run_doctor(topic=args.topic, config_dir=args.config_dir)
+    data_dir: Path | None = getattr(args, "data_dir", None)
+    if data_dir is not None:
+        resolved_data = data_dir.resolve()
+        user_cfg = resolved_data / "config"
+        cfg_dir = user_cfg if (user_cfg / "core.yaml").is_file() else args.config_dir
+        items, has_fail = run_doctor(topic=args.topic, config_dir=cfg_dir, base_dir=resolved_data)
+    else:
+        items, has_fail = run_doctor(topic=args.topic, config_dir=args.config_dir)
     print(format_doctor_report(items, as_json=bool(args.json)))
     return 1 if has_fail else 0
 
@@ -1219,6 +1259,7 @@ def build_parser() -> argparse.ArgumentParser:
         "start", help="Start BlackSpyre locally (Core, Sensor, API) under supervisor."
     )
     p_start.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_start.add_argument("--data-dir", type=Path, default=None)
     p_start.add_argument("--no-browser", action="store_true")
     p_start.add_argument(
         "--bootstrap-stdout",
@@ -1237,6 +1278,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Start BlackSpyre and open the Protection Center desktop app window.",
     )
     p_desk.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_desk.add_argument("--data-dir", type=Path, default=None)
     p_desk.add_argument("--verbose", action="store_true")
     p_desk.add_argument("--max-restarts", type=int, default=0)
     p_desk.add_argument("--ui-dist", type=Path, default=Path("ui/dist"))
@@ -1245,11 +1287,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_desk.set_defaults(func=_cmd_desktop)
 
     p_stop = sub.add_parser("stop", help="Stop supervised local BlackSpyre processes cleanly.")
+    p_stop.add_argument("--data-dir", type=Path, default=None)
     p_stop.add_argument("--timeout", type=float, default=15.0)
     p_stop.set_defaults(func=_cmd_stop)
 
     p_restart = sub.add_parser("restart", help="Restart local BlackSpyre cleanly.")
     p_restart.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_restart.add_argument("--data-dir", type=Path, default=None)
     p_restart.add_argument("--no-browser", action="store_true")
     p_restart.add_argument("--verbose", action="store_true")
     p_restart.add_argument("--max-restarts", type=int, default=0)
@@ -1263,12 +1307,14 @@ def build_parser() -> argparse.ArgumentParser:
         "status", help="Show local BlackSpyre component and telemetry status."
     )
     p_status.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_status.add_argument("--data-dir", type=Path, default=None)
     p_status.add_argument("--json", action="store_true")
     p_status.set_defaults(func=_cmd_status)
 
     p_doc = sub.add_parser("doctor", help="Run diagnostic checks with remediation guidance.")
     p_doc.add_argument("topic", nargs="?", choices=["sysmon"], default=None)
     p_doc.add_argument("--config-dir", type=Path, default=Path("config/default"))
+    p_doc.add_argument("--data-dir", type=Path, default=None)
     p_doc.add_argument("--json", action="store_true")
     p_doc.set_defaults(func=_cmd_doctor)
 
@@ -1601,6 +1647,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Ensure redirected Windows pipes (e.g., native desktop shell) never fail on Unicode glyphs.
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            with contextlib.suppress(OSError, ValueError):
+                reconfigure(encoding="utf-8", errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
